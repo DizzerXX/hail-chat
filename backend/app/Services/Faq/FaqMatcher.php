@@ -6,6 +6,7 @@ use App\Enums\WebhookEvent;
 use App\Models\Conversation;
 use App\Models\Faq;
 use App\Models\FaqQuery;
+use App\Models\Inbox;
 use App\Services\Webhooks\WebhookDispatcher;
 
 class FaqMatcher
@@ -16,7 +17,9 @@ class FaqMatcher
 
     /**
      * Keyword-match a visitor query against the FAQ base in the visitor's
-     * language, falling back to the configured fallback language. Every
+     * language, falling back to the configured fallback language. Only approved
+     * FAQs in groups open to the conversation's inbox (or to all inboxes, when
+     * there is no inbox) are eligible, in every language tried. Every
      * lookup is logged to faq_queries; misses fire the faq.missed webhook.
      */
     public function match(string $query, string $language, ?Conversation $conversation = null): ?Faq
@@ -26,7 +29,7 @@ class FaqMatcher
         $best = null;
 
         foreach ($languages as $candidateLanguage) {
-            $best = $this->bestFor($query, $candidateLanguage);
+            $best = $this->bestFor($query, $candidateLanguage, $conversation?->inbox);
 
             if ($best !== null) {
                 break;
@@ -56,7 +59,7 @@ class FaqMatcher
         return null;
     }
 
-    private function bestFor(string $query, string $language): ?Faq
+    private function bestFor(string $query, string $language, ?Inbox $inbox): ?Faq
     {
         $tokens = $this->tokenize($query);
 
@@ -67,6 +70,7 @@ class FaqMatcher
         return Faq::query()
             ->approved()
             ->language($language)
+            ->whereHas('group', fn ($q) => $inbox ? $q->forInbox($inbox) : $q->whereNull('inbox_id'))
             ->get()
             ->map(fn (Faq $faq) => ['faq' => $faq, 'score' => $this->score($faq, $tokens)])
             ->filter(fn (array $candidate) => $candidate['score'] > 0)

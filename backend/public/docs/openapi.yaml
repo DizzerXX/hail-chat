@@ -91,7 +91,7 @@ paths:
     get:
       tags: [Public]
       summary: Browse public FAQs
-      description: Active FAQ entries in the requested language (default `ms`, unknown values fall back to the default).
+      description: Approved FAQ entries visible to this inbox in the requested language (default `ms`, unknown values fall back to the default). Ordered by category position (uncategorised last), then question.
       operationId: listPublicFaqs
       parameters:
         - $ref: '#/components/parameters/InboxSlug'
@@ -1830,9 +1830,16 @@ components:
       type: object
       properties:
         id: { type: integer }
+        slug: { type: string }
         language: { type: string, enum: [ms, en] }
         question: { type: string }
         answer: { type: string }
+        category:
+          type: [object, 'null']
+          description: 'Category of the article; name is in the row language. Null when uncategorised.'
+          properties:
+            id: { type: integer }
+            name: { type: string }
 
     FaqTranslationInput:
       type: [object, 'null']

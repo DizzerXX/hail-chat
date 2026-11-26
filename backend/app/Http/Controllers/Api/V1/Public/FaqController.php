@@ -15,6 +15,6 @@ class FaqController extends Controller
     {
         abort_unless($inbox->is_active, 404);
 
-        return FaqResource::collection($faqs->list($request->query('language')));
+        return FaqResource::collection($faqs->list($inbox, $request->query('language')));
     }
 }
