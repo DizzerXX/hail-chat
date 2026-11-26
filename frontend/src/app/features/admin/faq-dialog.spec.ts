@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
@@ -17,6 +18,9 @@ interface FaqDialogInternals {
   inboxId: number | null;
   reviewerNotes: string;
   save: () => Promise<void>;
+  categories: () => unknown[];
+  inboxesUnavailable: () => boolean;
+  inboxOptions: () => { id: number; name: string }[];
   valid: () => boolean;
   addKeyword: (language: 'ms' | 'en', value: string) => void;
   removeKeyword: (language: 'ms' | 'en', value: string) => void;
@@ -121,6 +125,30 @@ describe('FaqDialog', () => {
     expect(req.request.body.reviewer_notes).toBe('check wording');
     expect(JSON.stringify(req.request.body)).not.toContain('is_active');
     req.flush({ data: group });
+    await saving;
+  });
+
+  it('survives a 403 on inboxes: loads categories, keeps the inbox id, saves it unchanged', async () => {
+    const withInbox: FaqGroup = { ...group, inbox_id: 7 };
+    const dialog = await makeDialog(withInbox);
+    const http = TestBed.inject(HttpTestingController);
+
+    http
+      .expectOne((r) => r.url.endsWith('/inboxes'))
+      .flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+    http
+      .expectOne((r) => r.url.endsWith('/faq-categories'))
+      .flush({ data: [{ id: 1, names: { ms: 'Akaun' }, position: 0 }] });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(dialog.categories()).toHaveLength(1);
+    expect(dialog.inboxesUnavailable()).toBe(true);
+    expect(dialog.inboxOptions()).toEqual([{ id: 7, name: 'Inbox #7' }]);
+
+    const saving = dialog.save();
+    const req = http.expectOne((r) => r.method === 'PUT');
+    expect(req.request.body.inbox_id).toBe(7);
+    req.flush({ data: withInbox });
     await saving;
   });
 });

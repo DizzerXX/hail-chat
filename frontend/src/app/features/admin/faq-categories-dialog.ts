@@ -83,15 +83,19 @@ export class FaqCategoriesDialog implements OnInit {
   protected readonly rows = signal<CategoryRow[]>([]);
 
   async ngOnInit(): Promise<void> {
-    const { data } = await firstValueFrom(this.api.faqCategories());
-    this.rows.set(
-      data.map((category) => ({
-        id: category.id,
-        ms: category.names.ms ?? '',
-        en: category.names.en ?? '',
-        position: category.position,
-      })),
-    );
+    try {
+      const { data } = await firstValueFrom(this.api.faqCategories());
+      this.rows.set(
+        data.map((category) => ({
+          id: category.id,
+          ms: category.names.ms ?? '',
+          en: category.names.en ?? '',
+          position: category.position,
+        })),
+      );
+    } catch (error) {
+      this.showError(error, 'Could not load categories.');
+    }
   }
 
   protected add(): void {
@@ -109,9 +113,13 @@ export class FaqCategoriesDialog implements OnInit {
       row.id = data.id;
       this.snackBar.open('Category saved', undefined, { duration: 2000 });
     } catch (error) {
-      const message = (error as { error?: { message?: string } }).error?.message ?? 'Save failed.';
-      this.snackBar.open(message, 'Dismiss', { duration: 5000 });
+      this.showError(error, 'Save failed.');
     }
+  }
+
+  private showError(error: unknown, fallback: string): void {
+    const message = (error as { error?: { message?: string } }).error?.message ?? fallback;
+    this.snackBar.open(message, 'Dismiss', { duration: 5000 });
   }
 
   protected async remove(row: CategoryRow, index: number): Promise<void> {
@@ -123,7 +131,12 @@ export class FaqCategoriesDialog implements OnInit {
       if (!confirmed) {
         return;
       }
-      await firstValueFrom(this.api.deleteFaqCategory(row.id));
+      try {
+        await firstValueFrom(this.api.deleteFaqCategory(row.id));
+      } catch (error) {
+        this.showError(error, 'Delete failed.');
+        return;
+      }
     }
     this.rows.update((rows) => rows.filter((_, i) => i !== index));
   }

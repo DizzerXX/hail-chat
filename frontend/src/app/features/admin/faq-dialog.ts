@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -52,7 +52,7 @@ const LANGUAGES = [
           <mat-label>Category</mat-label>
           <mat-select [(ngModel)]="categoryId">
             <mat-option [value]="null">Uncategorised</mat-option>
-            @for (category of categories(); track category.id) {
+            @for (category of categoryOptions(); track category.id) {
               <mat-option [value]="category.id">{{ categoryName(category) }}</mat-option>
             }
           </mat-select>
@@ -62,10 +62,13 @@ const LANGUAGES = [
           <mat-label>Inbox</mat-label>
           <mat-select [(ngModel)]="inboxId">
             <mat-option [value]="null">All inboxes</mat-option>
-            @for (inbox of inboxes(); track inbox.id) {
+            @for (inbox of inboxOptions(); track inbox.id) {
               <mat-option [value]="inbox.id">{{ inbox.name }}</mat-option>
             }
           </mat-select>
+          @if (inboxesUnavailable()) {
+            <mat-hint>The inbox list is unavailable for this account</mat-hint>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -178,6 +181,26 @@ export class FaqDialog implements OnInit {
   protected readonly statuses = FAQ_STATUSES;
   protected readonly categories = signal<FaqCategory[]>([]);
   protected readonly inboxes = signal<AdminInbox[]>([]);
+  protected readonly inboxesUnavailable = signal(false);
+  private readonly categoriesFailed = signal(false);
+
+  // Keep the group's current inbox/category selectable when its list failed to load.
+  protected readonly inboxOptions = computed<{ id: number; name: string }[]>(() => {
+    const current = this.group?.inbox_id ?? null;
+    const list = this.inboxes();
+    return current !== null && !list.some((inbox) => inbox.id === current)
+      ? [...list, { id: current, name: `Inbox #${current}` }]
+      : list;
+  });
+  protected readonly categoryOptions = computed<
+    { id: number; names: { ms?: string; en?: string } }[]
+  >(() => {
+    const current = this.group?.category ?? null;
+    const list = this.categories();
+    return this.categoriesFailed() && current !== null && !list.some((c) => c.id === current.id)
+      ? [...list, current]
+      : list;
+  });
 
   protected categoryId: number | null = this.group?.category?.id ?? null;
   protected slug = this.group?.slug ?? '';
@@ -192,15 +215,28 @@ export class FaqDialog implements OnInit {
   protected readonly busy = signal(false);
 
   async ngOnInit(): Promise<void> {
-    const [categories, inboxes] = await Promise.all([
-      firstValueFrom(this.api.faqCategories()),
-      firstValueFrom(this.api.inboxes()),
-    ]);
-    this.categories.set(categories.data);
-    this.inboxes.set(inboxes.data);
+    await Promise.all([this.loadCategories(), this.loadInboxes()]);
   }
 
-  protected categoryName(category: FaqCategory): string {
+  private async loadCategories(): Promise<void> {
+    try {
+      this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
+    } catch {
+      this.categoriesFailed.set(true);
+      this.snackBar.open('Could not load categories.', 'Dismiss', { duration: 5000 });
+    }
+  }
+
+  private async loadInboxes(): Promise<void> {
+    try {
+      this.inboxes.set((await firstValueFrom(this.api.inboxes())).data);
+    } catch {
+      // e.g. 403 for roles without inboxes.manage: degrade to "All inboxes" + current value.
+      this.inboxesUnavailable.set(true);
+    }
+  }
+
+  protected categoryName(category: { id: number; names: { ms?: string; en?: string } }): string {
     return category.names.en || category.names.ms || `#${category.id}`;
   }
 
