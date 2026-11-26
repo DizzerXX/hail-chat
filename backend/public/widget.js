@@ -72,6 +72,12 @@
     ];
     let faqLang = config.language; // language shown on the FAQ screen
     const faqCache = {}; // language -> FAQ list, so switching tabs doesn't refetch
+    let faqQuery = ''; // FAQ search text
+    let faqCategory = null; // active category chip id; null = "All"
+    const faqUiCopy = {
+        ms: { search: 'Cari jawapan\u2026', all: 'Semua', none: 'Tiada jawapan sepadan.' },
+        en: { search: 'Search answers\u2026', all: 'All', none: 'No matching answers.' },
+    };
 
     // Queue & availability (admin-driven via app-config): whether to show the
     // wait-time estimate, and the bilingual "no agents online" notice.
@@ -143,6 +149,13 @@
   .tdec-faq-tab{flex:1;padding:8px 10px;border:1px solid #d5d4cc;background:#fff;border-radius:8px;cursor:pointer;
     font:inherit;font-weight:600;font-size:13px;color:#52514e;text-align:center}
   .tdec-faq-tab.active{background:var(--tdec-accent,#2a78d6);color:#fff;border-color:var(--tdec-accent,#2a78d6)}
+  .tdec-faq-search{display:block;width:100%;box-sizing:border-box;margin:0 0 10px;padding:9px 12px;border:1px solid #d5d4cc;
+    border-radius:8px;background:#fff;font:inherit;font-size:13px;color:#1c1b1f}
+  .tdec-faq-search:focus{outline:none;border-color:var(--tdec-accent,#2a78d6)}
+  .tdec-faq-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .tdec-faq-chip{padding:5px 11px;border:1px solid #d5d4cc;background:#fff;border-radius:999px;cursor:pointer;
+    font:inherit;font-weight:600;font-size:12.5px;color:#52514e;max-width:100%}
+  .tdec-faq-chip.active{background:var(--tdec-accent,#2a78d6);color:#fff;border-color:var(--tdec-accent,#2a78d6)}
   .tdec-faq-empty{color:#898781;font-size:13px;padding:10px 12px}
   .tdec-faq-list{display:flex;flex-direction:column;gap:2px}
   .tdec-faq-item{border-radius:10px}
@@ -197,6 +210,8 @@
     <div class="tdec-faq">
       <h2 class="tdec-faq-title">Quick answers</h2>
       <div class="tdec-faq-tabs"></div>
+      <input class="tdec-faq-search" type="search" autocomplete="off">
+      <div class="tdec-faq-chips"></div>
       <div class="tdec-faq-list"></div>
       <div class="tdec-faq-foot">
         <p class="tdec-faq-prompt">Didn't find what you were looking for?</p>
@@ -227,6 +242,8 @@
         faq: panel.querySelector('.tdec-faq'),
         faqTitle: panel.querySelector('.tdec-faq-title'),
         faqTabs: panel.querySelector('.tdec-faq-tabs'),
+        faqSearch: panel.querySelector('.tdec-faq-search'),
+        faqChips: panel.querySelector('.tdec-faq-chips'),
         faqList: panel.querySelector('.tdec-faq-list'),
         faqPrompt: panel.querySelector('.tdec-faq-prompt'),
         faqProceed: panel.querySelector('.tdec-faq-proceed'),
@@ -286,6 +303,10 @@
     refs.escalate.addEventListener('click', escalate);
     refs.end.addEventListener('click', endChat);
     refs.faqProceed.addEventListener('click', goToPreChat);
+    refs.faqSearch.addEventListener('input', function () {
+        faqQuery = refs.faqSearch.value;
+        applyFaqFilters();
+    });
     refs.attach.addEventListener('click', () => refs.file.click());
     refs.file.addEventListener('change', uploadFile);
     refs.input.addEventListener('paste', onComposerPaste);
@@ -631,7 +652,7 @@
         if (!faqs.length) return;
 
         renderFaqTabs();
-        renderFaqList(faqs);
+        resetFaqFilters();
         if (!conversation) show('faq');
     }
 
@@ -685,14 +706,70 @@
         }
 
         applyFaqText();
-        renderFaqList(await cachedFaqs(language));
+        await cachedFaqs(language);
+        if (faqLang !== language) return; // the visitor switched again meanwhile
+        resetFaqFilters();
+    }
+
+    // Built-in search/chip copy for the FAQ screen language.
+    function faqUi(key) {
+        return (faqUiCopy[faqLang] || faqUiCopy[config.language] || faqUiCopy.en)[key];
+    }
+
+    // Clear search and chip, then redraw chips and list for the current language.
+    function resetFaqFilters() {
+        faqQuery = '';
+        faqCategory = null;
+        refs.faqSearch.value = '';
+        refs.faqSearch.placeholder = faqUi('search');
+        renderFaqChips();
+        applyFaqFilters();
+    }
+
+    // "All" plus one chip per distinct category in the current list (API order).
+    // Hidden entirely when no FAQ is categorised.
+    function renderFaqChips() {
+        refs.faqChips.innerHTML = '';
+        const seen = {};
+        const categories = [];
+        (faqCache[faqLang] || []).forEach(function (faq) {
+            if (faq.category && !seen[faq.category.id]) {
+                seen[faq.category.id] = true;
+                categories.push(faq.category);
+            }
+        });
+        refs.faqChips.style.display = categories.length ? 'flex' : 'none';
+        if (!categories.length) return;
+
+        [{ id: null, name: faqUi('all') }].concat(categories).forEach(function (cat) {
+            const chip = element('button', 'tdec-faq-chip' + (cat.id === faqCategory ? ' active' : ''), cat.name);
+            chip.type = 'button';
+            chip.addEventListener('click', function () {
+                faqCategory = cat.id;
+                const chips = refs.faqChips.children;
+                for (let i = 0; i < chips.length; i++) chips[i].classList.toggle('active', chips[i] === chip);
+                applyFaqFilters();
+            });
+            refs.faqChips.appendChild(chip);
+        });
+    }
+
+    // Filter the cached list by the active chip AND the search text, then render.
+    function applyFaqFilters() {
+        const all = faqCache[faqLang] || [];
+        const query = faqQuery.trim().toLowerCase();
+        const filtered = all.filter(function (faq) {
+            if (faqCategory !== null && !(faq.category && faq.category.id === faqCategory)) return false;
+            return !query || (faq.question + ' ' + (faq.answer || '')).toLowerCase().indexOf(query) !== -1;
+        });
+        renderFaqList(filtered, all.length ? faqUi('none') : undefined);
     }
 
     // Build the accordion of question/answer items (or an empty note).
-    function renderFaqList(faqs) {
+    function renderFaqList(faqs, noMatchText) {
         refs.faqList.innerHTML = '';
         if (!faqs.length) {
-            refs.faqList.appendChild(element('div', 'tdec-faq-empty', 'No answers in this language yet.'));
+            refs.faqList.appendChild(element('div', 'tdec-faq-empty', noMatchText || 'No answers in this language yet.'));
             return;
         }
         faqs.forEach(function (faq) {

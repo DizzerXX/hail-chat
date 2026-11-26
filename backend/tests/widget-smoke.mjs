@@ -477,6 +477,77 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(refs.status.textContent.includes('Chatbot'), 'status reflects the chat after starting');
 }
 
+// ---------- scenario 6b: FAQ search and category chips ----------
+{
+  const billing = { id: 10, name: 'Billing' };
+  const access = { id: 11, name: 'Access' };
+  const { panel } = makeSandbox({
+    faqs: {
+      ms: [
+        { id: 1, language: 'ms', question: 'Bayaran bulanan', answer: 'Bayar setiap bulan.', slug: 'a', category: { id: 10, name: 'Bayaran' } },
+      ],
+      en: [
+        { id: 2, language: 'en', question: 'How do I pay?', answer: 'Use a card.', slug: 'b', category: billing },
+        { id: 3, language: 'en', question: 'Refund policy', answer: 'We refund within 14 days of payment.', slug: 'c', category: billing },
+        { id: 4, language: 'en', question: 'Reset password', answer: 'Click the forgot link.', slug: 'd', category: access },
+        { id: 5, language: 'en', question: 'Opening hours', answer: 'Nine to five.', slug: 'e', category: null },
+      ],
+    },
+    responses: [],
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+
+  const search = panel.querySelector('.tdec-faq-search');
+  const chips = panel.querySelector('.tdec-faq-chips');
+  const list = panel.querySelector('.tdec-faq-list');
+  const tabs = panel.querySelector('.tdec-faq-tabs');
+  const questions = () => list.children.filter((i) => i.classes.has('tdec-faq-item')).map((i) => i.children[0].children[0].textContent);
+  const type = async (text) => {
+    search.value = text;
+    await search.fire('input');
+  };
+
+  // Default language (ms) has one category: All + Bayaran, Malay copy.
+  check(chips.children.length === 2 && chips.children[0].textContent === 'Semua', 'chips show the Malay All chip plus the category');
+  check(search.placeholder === 'Cari jawapan\u2026', 'search placeholder starts in Malay');
+
+  await tabs.children[1].fire('click'); // English
+  check(search.placeholder === 'Search answers\u2026', 'search placeholder switches with the language');
+  check(chips.children.map((c) => c.textContent).join('|') === 'All|Billing|Access', 'chips are All plus distinct categories in API order');
+  check(chips.children[0].classes.has('active'), 'the All chip starts active');
+  check(questions().length === 4, 'all FAQs show before filtering');
+
+  // 1. search text (case-insensitive, over question + answer, trimmed)
+  await type('  PASSWORD ');
+  check(questions().join() === 'Reset password', 'filters faq list by search text');
+  await type('within 14 days');
+  check(questions().join() === 'Refund policy', 'search also matches answer text');
+  await type('');
+  check(questions().length === 4, 'an empty query matches everything');
+
+  // 2. chip + search combine with AND
+  await chips.children[1].fire('click');
+  check(questions().join() === 'How do I pay?,Refund policy', 'filters by category chip');
+  check(chips.children[1].classes.has('active') && !chips.children[0].classes.has('active'), 'the clicked chip becomes active');
+  await type('refund');
+  check(questions().join() === 'Refund policy', 'filters by category chip and combines with search');
+  await type('password');
+  check(questions().length === 0, 'search and chip combine with AND');
+
+  // 3. no-match copy follows the current language
+  check(list.children.length === 1 && list.children[0].textContent === 'No matching answers.', 'shows no-match copy in current language');
+  await chips.children[0].fire('click'); // All, query still "password"
+  check(questions().join() === 'Reset password', 'the All chip clears the category filter');
+
+  // Switching language resets search and chip.
+  await chips.children[2].fire('click');
+  await tabs.children[0].fire('click'); // ms
+  check(search.value === '' && chips.children[0].classes.has('active'), 'switching language resets search and chip');
+  await type('zzz');
+  check(list.children.length === 1 && list.children[0].textContent === 'Tiada jawapan sepadan.', 'no-match copy is Malay in Malay');
+}
+
 // ---------- scenario 7: no FAQs -> widget opens on the pre-chat form ----------
 {
   const { panel, storage } = makeSandbox({
