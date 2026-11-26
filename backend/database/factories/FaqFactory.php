@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\FaqStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -23,9 +24,16 @@ class FaqFactory extends Factory
             'question' => fake()->sentence().'?',
             'answer' => fake()->paragraph(),
             'keywords' => fake()->words(3),
-            'is_active' => true,
+            'status' => FaqStatus::Approved,
             'usage_count' => 0,
         ];
+    }
+
+    public function draft(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => FaqStatus::Draft,
+        ]);
     }
 
     public function english(): static

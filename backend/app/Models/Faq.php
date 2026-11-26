@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\FaqStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -19,7 +21,7 @@ class Faq extends Model
         'question',
         'answer',
         'keywords',
-        'is_active',
+        'status',
         'usage_count',
     ];
 
@@ -27,6 +29,11 @@ class Faq extends Model
     {
         static::creating(function (Faq $faq) {
             $faq->translation_group ??= (string) Str::uuid();
+
+            FaqGroup::firstOrCreate(
+                ['translation_group' => $faq->translation_group],
+                ['slug' => FaqGroup::uniqueSlug($faq->question)],
+            );
         });
     }
 
@@ -34,7 +41,7 @@ class Faq extends Model
     {
         return [
             'keywords' => 'array',
-            'is_active' => 'boolean',
+            'status' => FaqStatus::class,
             'usage_count' => 'integer',
         ];
     }
@@ -44,9 +51,14 @@ class Faq extends Model
         return $query->where('language', $language);
     }
 
-    public function scopeActive(Builder $query): Builder
+    public function scopeApproved(Builder $query): Builder
     {
-        return $query->where('is_active', true);
+        return $query->where('status', FaqStatus::Approved->value);
+    }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(FaqGroup::class, 'translation_group', 'translation_group');
     }
 
     /**

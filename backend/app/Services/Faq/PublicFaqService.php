@@ -16,7 +16,7 @@ class PublicFaqService
     public function list(?string $language = null): Collection
     {
         return Faq::query()
-            ->active()
+            ->approved()
             ->language($this->normalizeLanguage($language))
             ->orderBy('question')
             ->get();

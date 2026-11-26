@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\FaqStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FaqGroupRequest;
 use App\Models\Faq;
@@ -103,7 +104,7 @@ class FaqGroupController extends Controller
                     'question' => $payload['question'],
                     'answer' => $payload['answer'],
                     'keywords' => $payload['keywords'] ?? [],
-                    'is_active' => $payload['is_active'] ?? true,
+                    'status' => $payload['status'] ?? FaqStatus::Approved->value,
                 ],
             );
         }
@@ -130,7 +131,7 @@ class FaqGroupController extends Controller
                         'question' => $faq->question,
                         'answer' => $faq->answer,
                         'keywords' => $faq->keywords ?? [],
-                        'is_active' => $faq->is_active,
+                        'status' => $faq->status->value,
                         'usage_count' => $faq->usage_count,
                     ]];
                 }),

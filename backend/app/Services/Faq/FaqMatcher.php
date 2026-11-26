@@ -65,7 +65,7 @@ class FaqMatcher
         }
 
         return Faq::query()
-            ->active()
+            ->approved()
             ->language($language)
             ->get()
             ->map(fn (Faq $faq) => ['faq' => $faq, 'score' => $this->score($faq, $tokens)])

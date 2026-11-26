@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FaqStatus;
 use App\Models\Faq;
 use App\Models\Inbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,7 +21,7 @@ class PublicFaqTest extends TestCase
         $this->inbox = Inbox::factory()->create();
         Faq::factory()->count(2)->create();
         Faq::factory()->english()->create(['question' => 'How do I reset my password?']);
-        Faq::factory()->create(['is_active' => false]);
+        Faq::factory()->draft()->create();
     }
 
     public function test_lists_default_language_when_none_given(): void
@@ -58,7 +59,7 @@ class PublicFaqTest extends TestCase
         $this->assertNotContains(
             false,
             collect($response->json('data'))->pluck('id')
-                ->map(fn (int $id) => Faq::find($id)->is_active)->all(),
+                ->map(fn (int $id) => Faq::find($id)->status === FaqStatus::Approved)->all(),
         );
     }
 }

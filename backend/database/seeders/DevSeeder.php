@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\AgentStatus;
+use App\Enums\FaqStatus;
 use App\Models\Agent;
 use App\Models\Faq;
 use App\Models\Inbox;
@@ -102,12 +103,12 @@ class DevSeeder extends Seeder
 
             Faq::updateOrCreate(
                 ['translation_group' => $group, 'language' => 'ms'],
-                ['question' => $faq['question_ms'], 'answer' => $faq['answer_ms'], 'keywords' => $faq['keywords_ms']],
+                ['question' => $faq['question_ms'], 'answer' => $faq['answer_ms'], 'keywords' => $faq['keywords_ms'], 'status' => FaqStatus::Approved],
             );
 
             Faq::updateOrCreate(
                 ['translation_group' => $group, 'language' => 'en'],
-                ['question' => $faq['question_en'], 'answer' => $faq['answer_en'], 'keywords' => $faq['keywords_en']],
+                ['question' => $faq['question_en'], 'answer' => $faq['answer_en'], 'keywords' => $faq['keywords_en'], 'status' => FaqStatus::Approved],
             );
         }
     }

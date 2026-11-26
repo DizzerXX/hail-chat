@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\FaqStatus;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class FaqGroupRequest extends FormRequest
@@ -25,7 +27,7 @@ class FaqGroupRequest extends FormRequest
             $rules["translations.$language.answer"] = ["required_with:translations.$language", 'string', 'max:10000'];
             $rules["translations.$language.keywords"] = ['nullable', 'array', 'max:20'];
             $rules["translations.$language.keywords.*"] = ['string', 'max:100'];
-            $rules["translations.$language.is_active"] = ['nullable', 'boolean'];
+            $rules["translations.$language.status"] = ['nullable', Rule::enum(FaqStatus::class)];
         }
 
         return $rules;
