@@ -10,7 +10,9 @@ import {
   AuditEntry,
   CannedResponse,
   ChatSettings,
+  FaqCategory,
   FaqGroup,
+  FaqStatus,
   FaqTranslation,
   LicenseInfo,
   MitelQueue,
@@ -35,11 +37,24 @@ export type CannedResponsePayload = Pick<
 const api = `${environment.apiUrl}/api/v1/admin`;
 
 export interface FaqGroupPayload {
+  category_id?: number | null;
+  slug?: string | null;
+  inbox_id?: number | null;
+  reviewer_notes?: string | null;
   translations: {
     ms?: Omit<FaqTranslation, 'id' | 'usage_count'> | null;
     en?: Omit<FaqTranslation, 'id' | 'usage_count'> | null;
   };
 }
+
+export interface FaqGroupFilters {
+  search?: string;
+  status?: FaqStatus;
+  category_id?: number;
+  inbox_id?: number;
+}
+
+export type FaqCategoryPayload = Pick<FaqCategory, 'names' | 'position'>;
 
 export interface UserPayload {
   name: string;
@@ -134,10 +149,29 @@ export class AdminApiService {
     return this.http.delete(`${api}/canned-responses/${id}`);
   }
 
-  faqGroups(search?: string): Observable<{ data: FaqGroup[] }> {
-    return this.http.get<{ data: FaqGroup[] }>(`${api}/faqs`, {
-      params: search ? { search } : {},
-    });
+  faqGroups(filters: FaqGroupFilters = {}): Observable<{ data: FaqGroup[] }> {
+    const params: Record<string, string> = {};
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') {
+        params[key] = String(value);
+      }
+    }
+
+    return this.http.get<{ data: FaqGroup[] }>(`${api}/faqs`, { params });
+  }
+
+  faqCategories(): Observable<{ data: FaqCategory[] }> {
+    return this.http.get<{ data: FaqCategory[] }>(`${api}/faq-categories`);
+  }
+
+  saveFaqCategory(payload: FaqCategoryPayload, id?: number): Observable<{ data: FaqCategory }> {
+    return id === undefined
+      ? this.http.post<{ data: FaqCategory }>(`${api}/faq-categories`, payload)
+      : this.http.put<{ data: FaqCategory }>(`${api}/faq-categories/${id}`, payload);
+  }
+
+  deleteFaqCategory(id: number): Observable<unknown> {
+    return this.http.delete(`${api}/faq-categories/${id}`);
   }
 
   saveFaqGroup(

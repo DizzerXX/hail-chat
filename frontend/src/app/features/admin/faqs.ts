@@ -7,12 +7,15 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
-import { FaqGroup } from '../../core/api-types';
+import { FaqCategory, FaqGroup, FaqStatus } from '../../core/api-types';
 import { AdminApiService } from './admin-api.service';
 import { ConfirmService } from '../../core/confirm.service';
+import { FaqCategoriesDialog } from './faq-categories-dialog';
 import { FaqDialog } from './faq-dialog';
+import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
 
 @Component({
   selector: 'app-faqs',
@@ -25,6 +28,7 @@ import { FaqDialog } from './faq-dialog';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSelectModule,
     MatTableModule,
   ],
   template: `
@@ -36,6 +40,25 @@ import { FaqDialog } from './faq-dialog';
           <mat-label>Search question/answer</mat-label>
           <input matInput [(ngModel)]="search" (keydown.enter)="reload()" />
         </mat-form-field>
+        <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+          <mat-label>Status</mat-label>
+          <mat-select [(ngModel)]="status" (selectionChange)="reload()">
+            <mat-option [value]="null">All statuses</mat-option>
+            @for (option of statuses; track option.value) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+          <mat-label>Category</mat-label>
+          <mat-select [(ngModel)]="categoryId" (selectionChange)="reload()">
+            <mat-option [value]="null">All categories</mat-option>
+            @for (category of categories(); track category.id) {
+              <mat-option [value]="category.id">{{ categoryName(category) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button matButton (click)="manageCategories()">Manage categories</button>
         <button matButton="filled" (click)="edit()">
           <mat-icon>add</mat-icon>
           New FAQ
@@ -50,12 +73,23 @@ import { FaqDialog } from './faq-dialog';
           </td>
         </ng-container>
 
+        <ng-container matColumnDef="category">
+          <th mat-header-cell *matHeaderCellDef>Category</th>
+          <td mat-cell *matCellDef="let group">
+            {{ group.category ? categoryName(group.category) : '' }}
+          </td>
+        </ng-container>
+
         <ng-container matColumnDef="languages">
           <th mat-header-cell *matHeaderCellDef>Languages</th>
           <td mat-cell *matCellDef="let group">
             <mat-chip-set>
-              <mat-chip [disabled]="!group.translations.ms" [highlighted]="!!group.translations.ms">BM</mat-chip>
-              <mat-chip [disabled]="!group.translations.en" [highlighted]="!!group.translations.en">EN</mat-chip>
+              <mat-chip [disabled]="!group.translations.ms" [highlighted]="!!group.translations.ms">
+                BM{{ group.translations.ms ? ': ' + statusLabel(group.translations.ms.status) : '' }}
+              </mat-chip>
+              <mat-chip [disabled]="!group.translations.en" [highlighted]="!!group.translations.en">
+                EN{{ group.translations.en ? ': ' + statusLabel(group.translations.en.status) : '' }}
+              </mat-chip>
             </mat-chip-set>
           </td>
         </ng-container>
@@ -91,6 +125,9 @@ import { FaqDialog } from './faq-dialog';
     .search {
       width: 260px;
     }
+    .filter {
+      width: 160px;
+    }
   `,
 })
 export class Faqs implements OnInit {
@@ -98,12 +135,35 @@ export class Faqs implements OnInit {
   private readonly confirm = inject(ConfirmService);
   private readonly dialog = inject(MatDialog);
 
-  protected readonly columns = ['question', 'languages', 'usage', 'updated', 'actions'];
+  protected readonly columns = ['question', 'category', 'languages', 'usage', 'updated', 'actions'];
   protected readonly groups = signal<FaqGroup[]>([]);
+  protected readonly categories = signal<FaqCategory[]>([]);
+  protected readonly statuses = FAQ_STATUSES;
+  protected readonly statusLabel = faqStatusLabel;
   protected search = '';
+  protected status: FaqStatus | null = null;
+  protected categoryId: number | null = null;
 
   async ngOnInit(): Promise<void> {
-    await this.reload();
+    await Promise.all([this.loadCategories(), this.reload()]);
+  }
+
+  protected categoryName(category: { names: { ms?: string; en?: string } }): string {
+    return category.names.en || category.names.ms || '';
+  }
+
+  protected manageCategories(): void {
+    this.dialog
+      .open(FaqCategoriesDialog, { width: '760px' })
+      .afterClosed()
+      .subscribe(() => {
+        void this.loadCategories();
+        void this.reload();
+      });
+  }
+
+  private async loadCategories(): Promise<void> {
+    this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
   }
 
   protected edit(group?: FaqGroup): void {
@@ -125,6 +185,13 @@ export class Faqs implements OnInit {
   }
 
   protected async reload(): Promise<void> {
-    this.groups.set((await firstValueFrom(this.api.faqGroups(this.search || undefined))).data);
+    const response = await firstValueFrom(
+      this.api.faqGroups({
+        search: this.search || undefined,
+        status: this.status ?? undefined,
+        category_id: this.categoryId ?? undefined,
+      }),
+    );
+    this.groups.set(response.data);
   }
 }

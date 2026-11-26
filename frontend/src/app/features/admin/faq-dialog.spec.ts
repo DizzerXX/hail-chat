@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
@@ -9,8 +10,13 @@ import { FaqDialog } from './faq-dialog';
 interface FaqDialogInternals {
   forms: Record<
     'ms' | 'en',
-    { enabled: boolean; question: string; answer: string; keywords: string[] }
+    { enabled: boolean; question: string; answer: string; keywords: string[]; status: string }
   >;
+  categoryId: number | null;
+  slug: string;
+  inboxId: number | null;
+  reviewerNotes: string;
+  save: () => Promise<void>;
   valid: () => boolean;
   addKeyword: (language: 'ms' | 'en', value: string) => void;
   removeKeyword: (language: 'ms' | 'en', value: string) => void;
@@ -18,13 +24,17 @@ interface FaqDialogInternals {
 
 const group: FaqGroup = {
   translation_group: 'g-1',
+  category: null,
+  slug: 'reset-password',
+  inbox_id: null,
+  reviewer_notes: null,
   translations: {
     ms: {
       id: 1,
       question: 'Soalan BM?',
       answer: 'Jawapan BM.',
       keywords: ['kata laluan'],
-      is_active: true,
+      status: 'approved',
       usage_count: 3,
     },
     en: null,
@@ -34,6 +44,7 @@ const group: FaqGroup = {
 };
 
 async function makeDialog(data: FaqGroup | null): Promise<FaqDialogInternals> {
+  TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
     imports: [FaqDialog],
     providers: [
@@ -85,5 +96,31 @@ describe('FaqDialog', () => {
 
     dialog.removeKeyword('ms', 'kata laluan');
     expect(dialog.forms.ms.keywords).toEqual([]);
+  });
+
+  it('submits status per language and group fields', async () => {
+    const dialog = await makeDialog(group);
+    const http = TestBed.inject(HttpTestingController);
+
+    dialog.forms.en.enabled = true;
+    dialog.forms.en.question = 'Question?';
+    dialog.forms.en.answer = 'Answer.';
+    dialog.forms.en.status = 'in_review';
+    dialog.categoryId = 4;
+    dialog.slug = 'reset-pw';
+    dialog.inboxId = 2;
+    dialog.reviewerNotes = 'check wording';
+
+    const saving = dialog.save();
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/faqs/g-1'));
+    expect(req.request.body.translations.en.status).toBe('in_review');
+    expect(req.request.body.translations.ms.status).toBe('approved');
+    expect(req.request.body.category_id).toBe(4);
+    expect(req.request.body.slug).toBe('reset-pw');
+    expect(req.request.body.inbox_id).toBe(2);
+    expect(req.request.body.reviewer_notes).toBe('check wording');
+    expect(JSON.stringify(req.request.body)).not.toContain('is_active');
+    req.flush({ data: group });
+    await saving;
   });
 });

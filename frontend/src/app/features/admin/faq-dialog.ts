@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -6,19 +6,22 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
-import { FaqGroup } from '../../core/api-types';
+import { AdminInbox, FaqCategory, FaqGroup, FaqStatus } from '../../core/api-types';
 import { AdminApiService, FaqGroupPayload } from './admin-api.service';
+import { FaqPreview } from './faq-preview';
+import { FAQ_STATUSES } from './faq-status';
 
 interface TranslationForm {
   enabled: boolean;
   question: string;
   answer: string;
   keywords: string[];
-  isActive: boolean;
+  status: FaqStatus;
 }
 
 const LANGUAGES = [
@@ -29,6 +32,7 @@ const LANGUAGES = [
 @Component({
   selector: 'app-faq-dialog',
   imports: [
+    FaqPreview,
     FormsModule,
     MatButtonModule,
     MatChipsModule,
@@ -36,12 +40,46 @@ const LANGUAGES = [
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSelectModule,
     MatSlideToggleModule,
     MatTabsModule,
   ],
   template: `
     <h2 mat-dialog-title>{{ group ? 'Edit FAQ' : 'New FAQ' }}</h2>
     <mat-dialog-content>
+      <div class="dialog-form group-fields">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Category</mat-label>
+          <mat-select [(ngModel)]="categoryId">
+            <mat-option [value]="null">Uncategorised</mat-option>
+            @for (category of categories(); track category.id) {
+              <mat-option [value]="category.id">{{ categoryName(category) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Inbox</mat-label>
+          <mat-select [(ngModel)]="inboxId">
+            <mat-option [value]="null">All inboxes</mat-option>
+            @for (inbox of inboxes(); track inbox.id) {
+              <mat-option [value]="inbox.id">{{ inbox.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Slug</mat-label>
+          <input matInput [(ngModel)]="slug" maxlength="120" />
+          <mat-hint>Leave blank to generate from the question</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Reviewer notes</mat-label>
+          <textarea matInput rows="2" [(ngModel)]="reviewerNotes"></textarea>
+        </mat-form-field>
+      </div>
+
       <mat-tab-group>
         @for (language of languages; track language.code) {
           <mat-tab>
@@ -88,7 +126,19 @@ const LANGUAGES = [
                   <mat-hint>The bot matches these words in visitor messages</mat-hint>
                 </mat-form-field>
 
-                <mat-slide-toggle [(ngModel)]="forms[language.code].isActive">Active</mat-slide-toggle>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Status</mat-label>
+                  <mat-select [(ngModel)]="forms[language.code].status">
+                    @for (status of statuses; track status.value) {
+                      <mat-option [value]="status.value">{{ status.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <app-faq-preview
+                  [question]="forms[language.code].question"
+                  [answer]="forms[language.code].answer"
+                />
               }
             </div>
           </mat-tab>
@@ -101,6 +151,10 @@ const LANGUAGES = [
     </mat-dialog-actions>
   `,
   styles: `
+    .group-fields {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
     .tab-body {
       padding-top: 16px;
       min-width: 520px;
@@ -114,13 +168,21 @@ const LANGUAGES = [
     }
   `,
 })
-export class FaqDialog {
+export class FaqDialog implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly ref = inject(MatDialogRef<FaqDialog, boolean>);
   private readonly snackBar = inject(MatSnackBar);
   protected readonly group = inject<FaqGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
+  protected readonly statuses = FAQ_STATUSES;
+  protected readonly categories = signal<FaqCategory[]>([]);
+  protected readonly inboxes = signal<AdminInbox[]>([]);
+
+  protected categoryId: number | null = this.group?.category?.id ?? null;
+  protected slug = this.group?.slug ?? '';
+  protected inboxId: number | null = this.group?.inbox_id ?? null;
+  protected reviewerNotes = this.group?.reviewer_notes ?? '';
 
   protected readonly forms: Record<'ms' | 'en', TranslationForm> = {
     ms: this.toForm('ms'),
@@ -128,6 +190,19 @@ export class FaqDialog {
   };
 
   protected readonly busy = signal(false);
+
+  async ngOnInit(): Promise<void> {
+    const [categories, inboxes] = await Promise.all([
+      firstValueFrom(this.api.faqCategories()),
+      firstValueFrom(this.api.inboxes()),
+    ]);
+    this.categories.set(categories.data);
+    this.inboxes.set(inboxes.data);
+  }
+
+  protected categoryName(category: FaqCategory): string {
+    return category.names.en || category.names.ms || `#${category.id}`;
+  }
 
   protected addKeyword(language: 'ms' | 'en', value: string): void {
     const keyword = value.trim().toLowerCase();
@@ -158,7 +233,17 @@ export class FaqDialog {
   protected async save(): Promise<void> {
     this.busy.set(true);
 
-    const payload: FaqGroupPayload = { translations: {} };
+    const payload: FaqGroupPayload = {
+      category_id: this.categoryId,
+      inbox_id: this.inboxId,
+      reviewer_notes: this.reviewerNotes.trim() || null,
+      translations: {},
+    };
+
+    // A blank slug is omitted so the server generates (or keeps) one.
+    if (this.slug.trim() !== '') {
+      payload.slug = this.slug.trim();
+    }
 
     for (const language of LANGUAGES) {
       const form = this.forms[language.code];
@@ -168,7 +253,7 @@ export class FaqDialog {
           question: form.question.trim(),
           answer: form.answer.trim(),
           keywords: form.keywords,
-          is_active: form.isActive,
+          status: form.status,
         };
       } else if (this.group?.translations[language.code]) {
         // Explicit removal of an existing language version.
@@ -196,7 +281,7 @@ export class FaqDialog {
       question: translation?.question ?? '',
       answer: translation?.answer ?? '',
       keywords: translation?.keywords ?? [],
-      isActive: translation?.is_active ?? true,
+      status: translation?.status ?? 'draft',
     };
   }
 }

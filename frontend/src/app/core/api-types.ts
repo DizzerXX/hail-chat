@@ -91,6 +91,8 @@ export interface PublicFaq {
   language: string;
   question: string;
   answer: string;
+  slug: string | null;
+  category: { id: number; name: string } | null;
 }
 
 export interface CannedResponse {
@@ -187,17 +189,29 @@ export interface AgentDirectoryEntry {
   team_ids: number[];
 }
 
+export type FaqStatus = 'draft' | 'in_review' | 'needs_update' | 'approved';
+
+export interface FaqCategory {
+  id: number;
+  names: { ms?: string; en?: string };
+  position: number;
+}
+
 export interface FaqTranslation {
   id?: number;
   question: string;
   answer: string;
   keywords: string[];
-  is_active: boolean;
+  status: FaqStatus;
   usage_count?: number;
 }
 
 export interface FaqGroup {
   translation_group: string;
+  category: { id: number; names: { ms?: string; en?: string } } | null;
+  slug: string | null;
+  inbox_id: number | null;
+  reviewer_notes: string | null;
   translations: { ms: FaqTranslation | null; en: FaqTranslation | null };
   usage_count: number;
   updated_at: string;
