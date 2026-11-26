@@ -1160,6 +1160,9 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, description: 'Groups where any translation has this status.', schema: { type: string, enum: [draft, in_review, needs_update, approved] } }
+        - { name: category_id, in: query, schema: { type: integer } }
+        - { name: inbox_id, in: query, schema: { type: integer } }
       responses:
         '200':
           description: Groups
@@ -1209,6 +1212,73 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/admin/faq-categories:
+    get:
+      tags: [Admin]
+      summary: List FAQ categories
+      description: Permission `faqs.manage`. Ordered by `position`, then `id`.
+      operationId: adminListFaqCategories
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FaqCategory' }
+    post:
+      tags: [Admin]
+      summary: Create a FAQ category
+      operationId: adminCreateFaqCategory
+      security: [{ bearerAuth: [] }]
+      requestBody: { $ref: '#/components/requestBodies/FaqCategoryBody' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/FaqCategory' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/admin/faq-categories/{faqCategory}:
+    put:
+      tags: [Admin]
+      summary: Update a FAQ category
+      operationId: adminUpdateFaqCategory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: faqCategory, in: path, required: true, schema: { type: integer } }
+      requestBody: { $ref: '#/components/requestBodies/FaqCategoryBody' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/FaqCategory' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Admin]
+      summary: Delete a FAQ category
+      description: FAQ groups in the category are kept and become uncategorised.
+      operationId: adminDeleteFaqCategory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: faqCategory, in: path, required: true, schema: { type: integer } }
       responses:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1552,6 +1622,21 @@ components:
                   team_ids:
                     type: array
                     items: { type: integer }
+    FaqCategoryBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [names]
+            properties:
+              names:
+                type: object
+                description: 'Name per language. The default language is required.'
+                properties:
+                  ms: { type: string, maxLength: 80 }
+                  en: { type: string, maxLength: 80 }
+              position: { type: integer, minimum: 0, default: 0 }
     FaqGroupBody:
       required: true
       content:
@@ -1560,6 +1645,13 @@ components:
             type: object
             required: [translations]
             properties:
+              category_id: { type: [integer, 'null'] }
+              slug:
+                type: [string, 'null']
+                maxLength: 120
+                description: 'Letters, numbers, dashes and underscores; unique. Generated from the en (else ms) question when omitted on create; unchanged when omitted on update.'
+              inbox_id: { type: [integer, 'null'], description: 'Scope to one inbox; null means every inbox.' }
+              reviewer_notes: { type: [string, 'null'], maxLength: 5000 }
               translations:
                 type: object
                 description: 'Keys: ms / en. An object upserts that language; null removes it (update only).'
@@ -1751,12 +1843,30 @@ components:
           type: array
           maxItems: 20
           items: { type: string, maxLength: 100 }
-        is_active: { type: boolean }
+        status:
+          type: string
+          enum: [draft, in_review, needs_update, approved]
+          description: 'Defaults to draft for a new language row; an existing row keeps its status when omitted.'
+
+    FaqCategory:
+      type: object
+      properties:
+        id: { type: integer }
+        names: { type: object, additionalProperties: { type: string } }
+        position: { type: integer }
 
     FaqGroup:
       type: object
       properties:
         translation_group: { type: string, format: uuid }
+        slug: { type: string }
+        category:
+          type: [object, 'null']
+          properties:
+            id: { type: integer }
+            names: { type: object, additionalProperties: { type: string } }
+        inbox_id: { type: [integer, 'null'] }
+        reviewer_notes: { type: [string, 'null'] }
         translations:
           type: object
           properties:
@@ -1774,7 +1884,7 @@ components:
         keywords:
           type: array
           items: { type: string }
-        is_active: { type: boolean }
+        status: { type: string, enum: [draft, in_review, needs_update, approved] }
         usage_count: { type: integer }
 
     AdminInbox:

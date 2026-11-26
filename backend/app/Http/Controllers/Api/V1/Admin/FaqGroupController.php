@@ -6,12 +6,14 @@ use App\Enums\FaqStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FaqGroupRequest;
 use App\Models\Faq;
+use App\Models\FaqGroup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class FaqGroupController extends Controller
 {
@@ -19,6 +21,9 @@ class FaqGroupController extends Controller
     {
         $validated = $request->validate([
             'search' => ['sometimes', 'string', 'max:255'],
+            'status' => ['sometimes', Rule::enum(FaqStatus::class)],
+            'category_id' => ['sometimes', 'integer'],
+            'inbox_id' => ['sometimes', 'integer'],
         ]);
 
         $groups = Faq::query()
@@ -29,11 +34,27 @@ class FaqGroupController extends Controller
 
                 $query->whereIn('translation_group', $matching);
             })
+            ->when($validated['status'] ?? null, function ($query, string $status) {
+                $query->whereIn('translation_group', Faq::where('status', $status)->select('translation_group'));
+            })
+            ->when($validated['category_id'] ?? null, function ($query, int $category) {
+                $query->whereIn('translation_group', FaqGroup::where('category_id', $category)->select('translation_group'));
+            })
+            ->when($validated['inbox_id'] ?? null, function ($query, int $inbox) {
+                $query->whereIn('translation_group', FaqGroup::where('inbox_id', $inbox)->select('translation_group'));
+            })
             ->orderByDesc('updated_at')
             ->limit(1000)
             ->get()
-            ->groupBy('translation_group')
-            ->map(fn (Collection $faqs, string $group) => $this->groupPayload($group, $faqs))
+            ->groupBy('translation_group');
+
+        $meta = FaqGroup::with('category')
+            ->whereIn('translation_group', $groups->keys())
+            ->get()
+            ->keyBy('translation_group');
+
+        $groups = $groups
+            ->map(fn (Collection $faqs, string $group) => $this->groupPayload($group, $faqs, $meta->get($group)))
             ->values();
 
         return response()->json(['data' => $groups]);
@@ -42,8 +63,21 @@ class FaqGroupController extends Controller
     public function store(FaqGroupRequest $request): JsonResponse
     {
         $group = (string) Str::uuid();
+        $translations = $request->validated('translations');
 
-        $this->upsertTranslations($group, $request->validated('translations'));
+        DB::transaction(function () use ($request, $group, $translations) {
+            // The group row goes in first so the Faq creating hook finds it
+            // instead of generating its own slug.
+            FaqGroup::create([
+                'translation_group' => $group,
+                'slug' => $request->validated('slug') ?: FaqGroup::uniqueSlug($this->slugSource($translations)),
+                'category_id' => $request->validated('category_id'),
+                'inbox_id' => $request->validated('inbox_id'),
+                'reviewer_notes' => $request->validated('reviewer_notes'),
+            ]);
+
+            $this->upsertTranslations($group, $translations);
+        });
 
         return response()->json(['data' => $this->freshGroup($group)], 201);
     }
@@ -57,6 +91,7 @@ class FaqGroupController extends Controller
 
         // Transactional so the last-language guard rolls back any deletions.
         DB::transaction(function () use ($request, $translationGroup) {
+            $this->updateGroupFields($request, $translationGroup);
             $this->upsertTranslations($translationGroup, $request->validated('translations'));
 
             abort_if(
@@ -76,9 +111,51 @@ class FaqGroupController extends Controller
             404,
         );
 
-        Faq::where('translation_group', $translationGroup)->delete();
+        // Deleting the group row cascades to its faqs and frees the slug.
+        FaqGroup::where('translation_group', $translationGroup)->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * Only fields present in the request change; an explicit null clears
+     * category, inbox and notes. The slug is never blanked.
+     */
+    private function updateGroupFields(FaqGroupRequest $request, string $translationGroup): void
+    {
+        $group = FaqGroup::firstOrCreate(
+            ['translation_group' => $translationGroup],
+            ['slug' => FaqGroup::uniqueSlug(
+                $this->slugSource(Faq::where('translation_group', $translationGroup)->get()->keyBy('language')->all())
+            )],
+        );
+
+        $validated = $request->validated();
+        $fields = array_intersect_key($validated, array_flip(['category_id', 'inbox_id', 'reviewer_notes']));
+
+        if (filled($validated['slug'] ?? null)) {
+            $fields['slug'] = $validated['slug'];
+        }
+
+        $group->update($fields);
+    }
+
+    /**
+     * Question to derive a slug from: English first, then Malay.
+     *
+     * @param  array<string, array<string, mixed>|Faq|null>  $translations
+     */
+    private function slugSource(array $translations): string
+    {
+        foreach (['en', 'ms'] as $language) {
+            $question = data_get($translations, "$language.question");
+
+            if (filled($question)) {
+                return $question;
+            }
+        }
+
+        return 'faq';
     }
 
     /**
@@ -98,13 +175,15 @@ class FaqGroupController extends Controller
                 continue;
             }
 
+            $existing = Faq::where('translation_group', $group)->where('language', $language)->first();
+
             Faq::updateOrCreate(
                 ['translation_group' => $group, 'language' => $language],
                 [
                     'question' => $payload['question'],
                     'answer' => $payload['answer'],
                     'keywords' => $payload['keywords'] ?? [],
-                    'status' => $payload['status'] ?? FaqStatus::Approved->value,
+                    'status' => $payload['status'] ?? $existing?->status->value ?? FaqStatus::Draft->value,
                 ],
             );
         }
@@ -112,16 +191,27 @@ class FaqGroupController extends Controller
 
     private function freshGroup(string $group): array
     {
-        return $this->groupPayload($group, Faq::where('translation_group', $group)->get());
+        return $this->groupPayload(
+            $group,
+            Faq::where('translation_group', $group)->get(),
+            FaqGroup::with('category')->where('translation_group', $group)->first(),
+        );
     }
 
     /**
      * @param  Collection<int, Faq>  $faqs
      */
-    private function groupPayload(string $group, Collection $faqs): array
+    private function groupPayload(string $group, Collection $faqs, ?FaqGroup $meta): array
     {
         return [
             'translation_group' => $group,
+            'slug' => $meta?->slug,
+            'category' => $meta?->category === null ? null : [
+                'id' => $meta->category->id,
+                'names' => $meta->category->names,
+            ],
+            'inbox_id' => $meta?->inbox_id,
+            'reviewer_notes' => $meta?->reviewer_notes,
             'translations' => collect(config('tdechat.languages'))
                 ->mapWithKeys(function (string $language) use ($faqs) {
                     $faq = $faqs->firstWhere('language', $language);

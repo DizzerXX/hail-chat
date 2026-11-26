@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Admin\AgentDirectoryController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\CannedResponseController as AdminCannedResponseController;
 use App\Http\Controllers\Api\V1\Admin\ConversationController as AdminConversationController;
+use App\Http\Controllers\Api\V1\Admin\FaqCategoryController;
 use App\Http\Controllers\Api\V1\Admin\FaqGroupController;
 use App\Http\Controllers\Api\V1\Admin\InboxController as AdminInboxController;
 use App\Http\Controllers\Api\V1\Admin\LicenseController;
@@ -164,6 +165,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/faqs', [FaqGroupController::class, 'store']);
             Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);
             Route::delete('/faqs/{translationGroup}', [FaqGroupController::class, 'destroy']);
+            Route::get('/faq-categories', [FaqCategoryController::class, 'index']);
+            Route::post('/faq-categories', [FaqCategoryController::class, 'store']);
+            Route::put('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'update']);
+            Route::delete('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'destroy']);
         });
 
         Route::middleware('permission:canned_responses.manage')->group(function () {

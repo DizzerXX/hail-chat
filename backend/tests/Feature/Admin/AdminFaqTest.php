@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\FaqStatus;
 use App\Models\Faq;
+use App\Models\FaqCategory;
+use App\Models\FaqGroup;
+use App\Models\Inbox;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -117,5 +121,206 @@ class AdminFaqTest extends TestCase
         ])->assertNotFound();
 
         $this->deleteJson('/api/v1/admin/faqs/00000000-0000-0000-0000-000000000000')->assertNotFound();
+    }
+
+    public function test_store_defaults_translations_to_draft_and_generates_slug(): void
+    {
+        $response = $this->postJson('/api/v1/admin/faqs', [
+            'translations' => [
+                'en' => ['question' => 'How do I reset my password?', 'answer' => 'Click it.'],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.translations.en.status', 'draft');
+
+        $this->assertSame('how-do-i-reset-my-password', $response->json('data.slug'));
+        $this->assertNull($response->json('data.category'));
+    }
+
+    public function test_store_writes_group_fields(): void
+    {
+        $category = FaqCategory::factory()->create();
+        $inbox = Inbox::factory()->create();
+
+        $response = $this->postJson('/api/v1/admin/faqs', [
+            'category_id' => $category->id,
+            'slug' => 'custom-slug',
+            'inbox_id' => $inbox->id,
+            'reviewer_notes' => 'Check with billing.',
+            'translations' => [
+                'ms' => ['question' => 'Soalan?', 'answer' => 'Jawapan.', 'status' => 'in_review'],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.slug', 'custom-slug')
+            ->assertJsonPath('data.category.id', $category->id)
+            ->assertJsonPath('data.inbox_id', $inbox->id)
+            ->assertJsonPath('data.reviewer_notes', 'Check with billing.')
+            ->assertJsonPath('data.translations.ms.status', 'in_review');
+
+        $this->assertSame(1, FaqGroup::where('slug', 'custom-slug')->count());
+        $this->assertSame(1, FaqGroup::count());
+        $this->assertNotNull($response->json('data.translation_group'));
+    }
+
+    public function test_update_sets_category_notes_and_per_language_status(): void
+    {
+        $ms = Faq::factory()->create();
+        $group = $ms->translation_group;
+        Faq::factory()->english()->inGroup($group)->create();
+        $category = FaqCategory::factory()->create();
+
+        $this->putJson("/api/v1/admin/faqs/{$group}", [
+            'category_id' => $category->id,
+            'reviewer_notes' => 'Needs legal check.',
+            'translations' => [
+                'en' => ['question' => 'Q?', 'answer' => 'A.', 'status' => 'approved'],
+                'ms' => ['question' => 'S?', 'answer' => 'J.', 'status' => 'in_review'],
+            ],
+        ])->assertOk();
+
+        $this->assertSame(FaqStatus::Approved, Faq::where('translation_group', $group)->language('en')->first()->status);
+        $this->assertSame(FaqStatus::InReview, Faq::where('translation_group', $group)->language('ms')->first()->status);
+        $fresh = FaqGroup::where('translation_group', $group)->first();
+        $this->assertSame($category->id, $fresh->category_id);
+        $this->assertSame('Needs legal check.', $fresh->reviewer_notes);
+    }
+
+    public function test_update_without_status_keeps_current_status_and_new_language_is_draft(): void
+    {
+        $ms = Faq::factory()->create(['status' => FaqStatus::Approved]);
+        $group = $ms->translation_group;
+
+        $this->putJson("/api/v1/admin/faqs/{$group}", [
+            'translations' => [
+                'ms' => ['question' => 'Baru?', 'answer' => 'Jawapan baru.'],
+                'en' => ['question' => 'New?', 'answer' => 'New answer.'],
+            ],
+        ])->assertOk();
+
+        $this->assertSame(FaqStatus::Approved, $ms->fresh()->status);
+        $this->assertSame('Baru?', $ms->fresh()->question);
+        $this->assertSame(FaqStatus::Draft, Faq::where('translation_group', $group)->language('en')->first()->status);
+    }
+
+    public function test_update_without_group_fields_leaves_them_untouched(): void
+    {
+        $ms = Faq::factory()->create();
+        $group = $ms->translation_group;
+        $category = FaqCategory::factory()->create();
+        FaqGroup::where('translation_group', $group)->update(['category_id' => $category->id, 'reviewer_notes' => 'keep']);
+        $slug = FaqGroup::where('translation_group', $group)->value('slug');
+
+        $this->putJson("/api/v1/admin/faqs/{$group}", [
+            'translations' => ['ms' => ['question' => 'X?', 'answer' => 'Y.']],
+        ])->assertOk();
+
+        $fresh = FaqGroup::where('translation_group', $group)->first();
+        $this->assertSame($category->id, $fresh->category_id);
+        $this->assertSame('keep', $fresh->reviewer_notes);
+        $this->assertSame($slug, $fresh->slug);
+    }
+
+    public function test_update_can_clear_category_and_notes_with_null(): void
+    {
+        $ms = Faq::factory()->create();
+        $group = $ms->translation_group;
+        FaqGroup::where('translation_group', $group)->update([
+            'category_id' => FaqCategory::factory()->create()->id,
+            'reviewer_notes' => 'x',
+        ]);
+
+        $this->putJson("/api/v1/admin/faqs/{$group}", [
+            'category_id' => null,
+            'reviewer_notes' => null,
+            'translations' => ['ms' => ['question' => 'X?', 'answer' => 'Y.']],
+        ])->assertOk()->assertJsonPath('data.category', null);
+
+        $fresh = FaqGroup::where('translation_group', $group)->first();
+        $this->assertNull($fresh->category_id);
+        $this->assertNull($fresh->reviewer_notes);
+    }
+
+    public function test_index_filters_by_status_and_category(): void
+    {
+        $category = FaqCategory::factory()->create();
+
+        $a = Faq::factory()->create(['status' => FaqStatus::Approved]);
+        FaqGroup::where('translation_group', $a->translation_group)->update(['category_id' => $category->id]);
+        Faq::factory()->english()->inGroup($a->translation_group)->create(['status' => FaqStatus::Draft]);
+
+        Faq::factory()->create(['status' => FaqStatus::Draft]);
+
+        $this->assertCount(2, $this->getJson('/api/v1/admin/faqs?status=draft')->json('data'));
+
+        $approved = $this->getJson('/api/v1/admin/faqs?status=approved')->json('data');
+        $this->assertCount(1, $approved);
+        $this->assertSame($a->translation_group, $approved[0]['translation_group']);
+
+        $byCategory = $this->getJson("/api/v1/admin/faqs?category_id={$category->id}")->json('data');
+        $this->assertCount(1, $byCategory);
+        $this->assertSame($a->translation_group, $byCategory[0]['translation_group']);
+        $this->assertSame($category->id, $byCategory[0]['category']['id']);
+
+        $this->assertCount(0, $this->getJson('/api/v1/admin/faqs?status=needs_update')->json('data'));
+        $this->getJson('/api/v1/admin/faqs?status=bogus')->assertUnprocessable();
+    }
+
+    public function test_index_filters_by_inbox(): void
+    {
+        $inbox = Inbox::factory()->create();
+        $scoped = Faq::factory()->create();
+        FaqGroup::where('translation_group', $scoped->translation_group)->update(['inbox_id' => $inbox->id]);
+        Faq::factory()->create();
+
+        $data = $this->getJson("/api/v1/admin/faqs?inbox_id={$inbox->id}")->json('data');
+        $this->assertCount(1, $data);
+        $this->assertSame($scoped->translation_group, $data[0]['translation_group']);
+    }
+
+    public function test_slug_must_be_unique(): void
+    {
+        $existing = Faq::factory()->create();
+        $slug = FaqGroup::where('translation_group', $existing->translation_group)->value('slug');
+
+        $this->postJson('/api/v1/admin/faqs', [
+            'slug' => $slug,
+            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
+        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+
+        // Own slug is fine on update.
+        $this->putJson("/api/v1/admin/faqs/{$existing->translation_group}", [
+            'slug' => $slug,
+            'translations' => ['ms' => ['question' => 'Q?', 'answer' => 'A.']],
+        ])->assertOk();
+
+        $other = Faq::factory()->create();
+        $this->putJson("/api/v1/admin/faqs/{$other->translation_group}", [
+            'slug' => $slug,
+            'translations' => ['ms' => ['question' => 'Q?', 'answer' => 'A.']],
+        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+    }
+
+    public function test_slug_must_be_url_safe(): void
+    {
+        $this->postJson('/api/v1/admin/faqs', [
+            'slug' => 'not a slug!',
+            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
+        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+    }
+
+    public function test_destroy_deletes_the_group_row_and_frees_the_slug(): void
+    {
+        $ms = Faq::factory()->create();
+        $group = $ms->translation_group;
+        $slug = FaqGroup::where('translation_group', $group)->value('slug');
+
+        $this->deleteJson("/api/v1/admin/faqs/{$group}")->assertNoContent();
+
+        $this->assertDatabaseMissing('faq_groups', ['translation_group' => $group]);
+        $this->assertDatabaseCount('faqs', 0);
+
+        $this->postJson('/api/v1/admin/faqs', [
+            'slug' => $slug,
+            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
+        ])->assertCreated()->assertJsonPath('data.slug', $slug);
     }
 }

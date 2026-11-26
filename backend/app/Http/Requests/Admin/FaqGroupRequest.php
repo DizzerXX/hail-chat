@@ -19,7 +19,16 @@ class FaqGroupRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = ['translations' => ['required', 'array']];
+        $rules = [
+            'category_id' => ['nullable', 'integer', Rule::exists('faq_categories', 'id')],
+            'slug' => [
+                'nullable', 'string', 'alpha_dash', 'max:120',
+                Rule::unique('faq_groups', 'slug')->ignore($this->route('translationGroup'), 'translation_group'),
+            ],
+            'inbox_id' => ['nullable', 'integer', Rule::exists('inboxes', 'id')],
+            'reviewer_notes' => ['nullable', 'string', 'max:5000'],
+            'translations' => ['required', 'array'],
+        ];
 
         foreach (config('tdechat.languages') as $language) {
             $rules["translations.$language"] = ['sometimes', 'nullable', 'array'];
