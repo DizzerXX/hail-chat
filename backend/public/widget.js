@@ -662,7 +662,7 @@
         return faqCache[language];
     }
 
-    // Fetch the inbox's active FAQs for a language. Failures (or none) leave the
+    // Fetch the inbox's approved FAQs for a language. Failures (or none) leave the
     // FAQ screen off, so the widget opens straight to the pre-chat form.
     async function loadFaqs(language) {
         try {
@@ -706,6 +706,17 @@
         }
 
         applyFaqText();
+        if (faqCache[language]) {
+            resetFaqFilters();
+            return;
+        }
+
+        // Not fetched yet: drop the previous language's search, chips and list
+        // right away so nothing stale sits under the new tab while it loads.
+        resetFaqInputs();
+        refs.faqChips.innerHTML = '';
+        refs.faqChips.style.display = 'none';
+        refs.faqList.innerHTML = '';
         await cachedFaqs(language);
         if (faqLang !== language) return; // the visitor switched again meanwhile
         resetFaqFilters();
@@ -716,12 +727,18 @@
         return (faqUiCopy[faqLang] || faqUiCopy[config.language] || faqUiCopy.en)[key];
     }
 
-    // Clear search and chip, then redraw chips and list for the current language.
-    function resetFaqFilters() {
+    // Clear the search text and active chip; the box gets the language's copy.
+    function resetFaqInputs() {
         faqQuery = '';
         faqCategory = null;
         refs.faqSearch.value = '';
         refs.faqSearch.placeholder = faqUi('search');
+        refs.faqSearch.setAttribute('aria-label', faqUi('search'));
+    }
+
+    // Clear search and chip, then redraw chips and list for the current language.
+    function resetFaqFilters() {
+        resetFaqInputs();
         renderFaqChips();
         applyFaqFilters();
     }

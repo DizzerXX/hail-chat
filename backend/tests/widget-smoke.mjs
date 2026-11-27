@@ -67,7 +67,9 @@ class FakeNode {
     (this.handlers[type] ??= []).push(handler);
   }
 
-  setAttribute() {}
+  setAttribute(name, value) {
+    (this.attrs ??= {})[name] = String(value);
+  }
 
   focus() {}
 
@@ -76,7 +78,7 @@ class FakeNode {
   }
 }
 
-function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false }) {
+function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, faqGate = {} }) {
   const body = new FakeNode('body');
   const windowNode = new FakeNode('window');
   const beacons = [];
@@ -133,6 +135,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false })
       // `faqs` may be an array (same for every language) or a {lang: [...]} map.
       if (String(url).includes('/faqs')) {
         const lang = (String(url).match(/language=([a-z]+)/) || [])[1];
+        if (faqGate[lang]) await faqGate[lang]; // lets a scenario hold one language's response
         const list = Array.isArray(faqs) ? faqs : faqs[lang] || [];
         return { ok: true, status: 200, json: async () => ({ data: list }) };
       }
@@ -511,9 +514,11 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   // Default language (ms) has one category: All + Bayaran, Malay copy.
   check(chips.children.length === 2 && chips.children[0].textContent === 'Semua', 'chips show the Malay All chip plus the category');
   check(search.placeholder === 'Cari jawapan\u2026', 'search placeholder starts in Malay');
+  check(search.attrs['aria-label'] === 'Cari jawapan\u2026', 'search box has an accessible name in Malay');
 
   await tabs.children[1].fire('click'); // English
   check(search.placeholder === 'Search answers\u2026', 'search placeholder switches with the language');
+  check(search.attrs['aria-label'] === 'Search answers\u2026', 'search aria-label switches with the language');
   check(chips.children.map((c) => c.textContent).join('|') === 'All|Billing|Access', 'chips are All plus distinct categories in API order');
   check(chips.children[0].classes.has('active'), 'the All chip starts active');
   check(questions().length === 4, 'all FAQs show before filtering');
@@ -546,6 +551,43 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(search.value === '' && chips.children[0].classes.has('active'), 'switching language resets search and chip');
   await type('zzz');
   check(list.children.length === 1 && list.children[0].textContent === 'Tiada jawapan sepadan.', 'no-match copy is Malay in Malay');
+}
+
+// ---------- scenario 6c: language switch to an uncached language shows no stale state ----------
+{
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const { panel } = makeSandbox({
+    faqs: {
+      ms: [{ id: 1, language: 'ms', question: 'Bayaran bulanan', answer: 'Bayar.', slug: 'a', category: { id: 10, name: 'Bayaran' } }],
+      en: [{ id: 2, language: 'en', question: 'How do I pay?', answer: 'Card.', slug: 'b', category: { id: 11, name: 'Billing' } }],
+    },
+    faqGate: { en: gate },
+    responses: [],
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+
+  const search = panel.querySelector('.tdec-faq-search');
+  const chips = panel.querySelector('.tdec-faq-chips');
+  const list = panel.querySelector('.tdec-faq-list');
+  const tabs = panel.querySelector('.tdec-faq-tabs');
+
+  search.value = 'zzz';
+  await search.fire('input'); // ms no-match copy is now showing
+  const pending = tabs.children[1].fire('click'); // English fetch is held
+  await new Promise((r) => setTimeout(r, 0));
+
+  check(search.value === '', 'stale: search text is cleared at once on language switch');
+  check(search.placeholder === 'Search answers\u2026' && search.attrs['aria-label'] === 'Search answers\u2026', 'stale: placeholder and aria-label are English at once');
+  check(list.children.length === 0, 'stale: the old language list and no-match copy are gone while loading');
+  check(chips.children.length === 0, 'stale: the old language chips are gone while loading');
+
+  release();
+  await pending;
+  await new Promise((r) => setTimeout(r, 0));
+  check(list.children.length === 1 && list.children[0].children[0].children[0].textContent === 'How do I pay?', 'the new language list renders once fetched');
+  check(chips.children.map((c) => c.textContent).join('|') === 'All|Billing', 'the new language chips render once fetched');
 }
 
 // ---------- scenario 7: no FAQs -> widget opens on the pre-chat form ----------
