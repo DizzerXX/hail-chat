@@ -60,7 +60,7 @@ class FaqMatcher
     {
         return $this->rankedWithFallback($query, $language, $inbox)
             ->take($limit)
-            ->each(fn (Faq $faq) => $faq->loadMissing('group.category'))
+            ->each(fn (Faq $faq) => $faq->loadMissing('group.category', 'group.currentDocument'))
             ->values();
     }
 
