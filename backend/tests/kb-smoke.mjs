@@ -528,6 +528,7 @@ for (const [label, opts] of [
     await settle();
     const host = env.body.children[0];
     check(css(host, 'right') === 20 && css(host, 'bottom') === 20, 'without the chat widget the launcher stays at the corner');
+    check(!ui(host.shadowRoot).panel.classes.has('tdkb-beside'), 'no beside class without the chat widget');
     env.sandbox.window.TDEChat = { open() {} };
     await env.windowNode.fire('load');
     check(css(host, 'right') === 88, 'TDEChat appearing before load is picked up on load');
@@ -543,6 +544,7 @@ for (const [label, opts] of [
     env.sandbox.window.TDEChat = { open() {} };
     await env.windowNode.fire('tdechat:ready');
     check(css(host, 'right') === 88 && css(host, 'bottom') === 20, 'tdechat:ready after load applies the layout without opening the panel');
+    check(ui(host.shadowRoot).panel.classes.has('tdkb-beside') && /\.tdkb-side-right\.tdkb-beside\{right:-68px\}/.test(ui(host.shadowRoot).style.textContent), 'beside the bubble the panel is shifted right:-68px so it stays on-screen');
     check(!ui(host.shadowRoot).panel.classes.has('open'), 'the panel stayed closed');
   }
   {

@@ -84,6 +84,7 @@
     height:520px;max-height:calc(100vh - 120px);box-shadow:0 12px 40px rgba(0,0,0,.28)}
   .tdkb-side-right{right:0}
   .tdkb-side-left{left:0}
+  .tdkb-side-right.tdkb-beside{right:-68px}
   .tdkb-launcher-panel.open{display:flex}
   .tdkb-title{font-size:22px;font-weight:800;margin:0 0 14px;line-height:1.15}
   .tdkb-tabs{display:flex;gap:6px;margin:0 0 14px}
@@ -261,7 +262,10 @@
         // of the chat panel. The panel is anchored to the launcher.
         function layoutHost() {
             if (config.mode !== 'launcher' || !host) return;
-            const inset = config.position === 'right' && chatWidgetPresent() ? 88 : 20;
+            const beside = config.position === 'right' && chatWidgetPresent();
+            const inset = beside ? 88 : 20;
+            // Shift the panel back so its edge stays 20px from the viewport edge.
+            if (refs.panel) refs.panel.classList.toggle('tdkb-beside', beside);
             host.style.cssText = 'position:fixed;' + config.position + ':' + inset + 'px;bottom:20px;z-index:2147483000';
         }
 
