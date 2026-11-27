@@ -184,4 +184,136 @@ class AdminFaqTranslateTest extends TestCase
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertForbidden();
     }
+
+    private function target(FaqStatus $status): Faq
+    {
+        return Faq::create([
+            'translation_group' => $this->group,
+            'language' => 'en',
+            'question' => 'Keep me',
+            'answer' => 'Existing answer',
+            'keywords' => ['old'],
+            'status' => $status->value,
+        ]);
+    }
+
+    public function test_approved_target_never_reaches_the_translator(): void
+    {
+        $this->source();
+        $this->target(FaqStatus::Approved);
+        $calls = new \ArrayObject();
+        $this->app->bind(TranslationDriver::class, fn () => new class ($calls) implements TranslationDriver {
+            public function __construct(private \ArrayObject $calls)
+            {
+            }
+
+            public function translate(string $text, string $source, string $target): string
+            {
+                $this->calls[] = $text;
+
+                return $text;
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(409);
+
+        $this->assertCount(0, $calls);
+    }
+
+    public function test_target_approved_during_translation_is_not_overwritten(): void
+    {
+        $this->source();
+        $target = $this->target(FaqStatus::Draft);
+        // Another admin approves the target while the translator is busy.
+        $this->app->bind(TranslationDriver::class, fn () => new class ($target->id) implements TranslationDriver {
+            public function __construct(private int $id)
+            {
+            }
+
+            public function translate(string $text, string $source, string $target): string
+            {
+                Faq::whereKey($this->id)->update(['status' => FaqStatus::Approved->value]);
+
+                return "[{$target}] {$text}";
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(409);
+
+        $fresh = $target->fresh();
+        $this->assertSame(FaqStatus::Approved, $fresh->status);
+        $this->assertSame('Keep me', $fresh->question);
+    }
+
+    public function test_failure_on_a_keyword_after_the_question_writes_nothing(): void
+    {
+        $this->source();
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                if ($text === 'kata') {
+                    throw new TranslationException('Keyword failed.');
+                }
+
+                return "[{$target}] {$text}";
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'Keyword failed.');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_failure_leaves_an_existing_unapproved_target_unchanged(): void
+    {
+        $this->source();
+        $target = $this->target(FaqStatus::Draft);
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                throw new TranslationException('Down.');
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(502);
+
+        $fresh = $target->fresh();
+        $this->assertSame('Keep me', $fresh->question);
+        $this->assertSame(['old'], $fresh->keywords);
+        $this->assertSame(FaqStatus::Draft, $fresh->status);
+    }
+
+    public function test_overlong_translated_question_is_unprocessable_and_writes_nothing(): void
+    {
+        $this->source();
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                return $text === 'Apa itu?' ? str_repeat('x', 501) : "[{$target}] {$text}";
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Translated question is too long (max 500).');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_duplicate_translated_keywords_are_stored_once(): void
+    {
+        $this->source()->update(['keywords' => ['a', 'b']]);
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                return in_array($text, ['a', 'b'], true) ? ($text === 'a' ? 'Same' : 'same') : "[{$target}] {$text}";
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.translations.en.keywords', ['Same']);
+    }
 }

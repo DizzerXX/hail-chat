@@ -166,13 +166,34 @@ class FaqGroupController extends Controller
                 ->map($translate)
                 ->map(fn (string $keyword) => trim($keyword))
                 ->filter()
+                ->unique(fn (string $keyword) => mb_strtolower($keyword))
                 ->values()
                 ->all();
         } catch (TranslationException $exception) {
             abort(502, $exception->getMessage());
         }
 
+        // Same limits as FaqGroupRequest; never truncate, never hit a DB error.
+        $this->assertFits('question', $question, 500);
+        $this->assertFits('answer', $answer, 10000);
+        foreach ($keywords as $keyword) {
+            $this->assertFits('keyword', $keyword, 100);
+        }
+
         DB::transaction(function () use ($translationGroup, $validated, $question, $answer, $keywords) {
+            // Re-check under a lock: the translator calls take seconds and
+            // another admin may have approved the target meanwhile.
+            $target = Faq::where('translation_group', $translationGroup)
+                ->where('language', $validated['target'])
+                ->lockForUpdate()
+                ->first();
+
+            abort_if(
+                $target?->status === FaqStatus::Approved,
+                409,
+                'The target version is approved. Change its status first to replace it with a machine translation.',
+            );
+
             Faq::updateOrCreate(
                 ['translation_group' => $translationGroup, 'language' => $validated['target']],
                 [
@@ -185,6 +206,13 @@ class FaqGroupController extends Controller
         });
 
         return response()->json(['data' => $this->freshGroup($translationGroup)]);
+    }
+
+    private function assertFits(string $field, string $value, int $max): void
+    {
+        if (mb_strlen($value) > $max) {
+            abort(422, "Translated {$field} is too long (max {$max}).");
+        }
     }
 
     public function destroy(string $translationGroup): Response
