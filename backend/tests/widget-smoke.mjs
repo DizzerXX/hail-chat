@@ -84,6 +84,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
   const beacons = [];
   const presence = [];
   const timeouts = [];
+  const cleared = [];
   const sockets = [];
 
   const sandbox = {
@@ -165,7 +166,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
       close() {}
     },
     setTimeout: (fn, ms) => (timeouts.push({ fn, ms }), timeouts.length),
-    clearTimeout: () => {},
+    clearTimeout: (id) => { cleared.push(id); },
     setInterval: () => 1,
     clearInterval: () => {},
     window: windowNode,
@@ -189,7 +190,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
 
   const button = body.children[0];
   const panel = body.children[1];
-  return { sandbox, body, windowNode, button, panel, beacons, presence, timeouts, sockets, storage };
+  return { sandbox, body, windowNode, button, panel, beacons, presence, timeouts, cleared, sockets, storage };
 }
 
 const conversation = (status, messages = []) => ({
@@ -759,7 +760,7 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
 
 // ---------- scenario 6c: skim and search tracking is sent on start ----------
 {
-  const { sandbox, panel, timeouts } = makeSandbox({
+  const { sandbox, panel, timeouts, cleared } = makeSandbox({
     faqs: {
       ms: [
         { id: 21, language: 'ms', question: 'Bayaran bulanan', answer: 'Bayar.', slug: 'a', category: null },
@@ -811,7 +812,13 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   await typeSearch(' Password ');
   await refs.faqProceed.fire('click'); // leaving the FAQ screen records the pending term
   refs.first.value = 'hello';
+  // A term typed just before Start leaves a debounce pending; it must be cancelled
+  // so it cannot fire later and leak into the next chat's search terms.
+  await typeSearch('stray');
+  const strayId = timeouts.length;
+  check(timeouts[strayId - 1].ms === 1000, 'a 1s debounce is pending when Start is clicked');
   await refs.start.fire('click');
+  check(cleared.includes(strayId), 'start() cancels the pending FAQ-search debounce');
 
   const sent = JSON.parse(sandbox.lastFetch.options.body);
   check(JSON.stringify(sent.viewed_faq_ids) === '[23,21]', 'sends expanded FAQ ids in order, once each, ignoring collapses');

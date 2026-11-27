@@ -637,6 +637,10 @@
             return;
         }
 
+        // A debounce still pending from the FAQ screen must not fire later and
+        // add a term to the next chat's list.
+        clearTimeout(faqSearchTimer);
+        faqSearchTimer = null;
         viewedFaqIds = [];
         faqSearches = [];
         setConversation(result.data.data);
