@@ -8,6 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { FaqCategory, FaqGroup, FaqStatus } from '../../core/api-types';
@@ -134,6 +135,7 @@ export class Faqs implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly columns = ['question', 'category', 'languages', 'usage', 'updated', 'actions'];
   protected readonly groups = signal<FaqGroup[]>([]);
@@ -163,7 +165,11 @@ export class Faqs implements OnInit {
   }
 
   private async loadCategories(): Promise<void> {
-    this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
+    try {
+      this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
+    } catch {
+      this.snackBar.open('Could not load categories.', 'Dismiss', { duration: 5000 });
+    }
   }
 
   protected edit(group?: FaqGroup): void {
