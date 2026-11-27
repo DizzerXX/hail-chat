@@ -200,6 +200,7 @@ const questionTexts = (u) => u.items().map(qText);
   check(env.body.children.length === 0, 'inline mode adds nothing to the body');
   const u = ui(env.target.shadowRoot);
   check(u.style && u.style.textContent.includes('.tdkb-'), 'styles live inside the shadow root');
+  check(/:host\{all:initial;display:block\}/.test(u.style.textContent), 'shadow stylesheet resets inherited host CSS with :host{all:initial}');
   check(env.fetches.length === 1 && env.fetches[0] === 'http://kb.example:8010/api/v1/public/inboxes/support/faqs?language=ms', 'api defaults to the script origin and starts in ms');
   check(u.title.textContent === 'Pusat Bantuan', 'header title copy (ms)');
   check(u.items().length === 4, 'renders every article');
@@ -357,6 +358,17 @@ const questionTexts = (u) => u.items().map(qText);
   await u.tabs[1].fire('click'); // re-render re-checks visibility
   await settle();
   check(u.help.hidden === false, 'visibility is re-checked on render when the chat widget appears later');
+}
+{
+  // widget.js loads after kb.js (and after window load): tdechat:ready must reveal the help button.
+  const env = makeEnv();
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  check(u.help.hidden === true, 'inline, no chat url, no chat widget yet: help hidden');
+  env.sandbox.window.TDEChat = { open() {} };
+  await env.windowNode.fire('tdechat:ready');
+  check(u.help.hidden === false, 'tdechat:ready reveals the help button without a re-render');
 }
 {
   const env = makeEnv({ attrs: { mode: 'launcher', chatUrl: 'ftp://x.example/' }, inline: false });

@@ -72,7 +72,7 @@
         const tabLabels = { ms: 'BM', en: 'EN' };
 
         const css = `
-  :host{display:block}
+  :host{all:initial;display:block}
   [hidden]{display:none!important}
   .tdkb-root{--tdkb-accent:#2a78d6;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;color:#1c1b1f;line-height:1.4}
   .tdkb-root *{box-sizing:border-box}
@@ -227,8 +227,8 @@
 
             applyCopy();
             updateHelp();
-            window.addEventListener('load', layoutHost); // widget.js may load later...
-            window.addEventListener('tdechat:ready', layoutHost); // ...even after load
+            window.addEventListener('load', updateHelp); // widget.js may load later...
+            window.addEventListener('tdechat:ready', updateHelp); // ...even after load
             window.addEventListener('hashchange', function () {
                 applyHash().catch(function (e) {
                     warn('failed: ' + (e && e.message ? e.message : e));
