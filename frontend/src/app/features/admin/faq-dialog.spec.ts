@@ -4,7 +4,9 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { ConfirmService } from '../../core/confirm.service';
 import { FaqGroup } from '../../core/api-types';
 import { FaqDialog } from './faq-dialog';
 
@@ -24,6 +26,9 @@ interface FaqDialogInternals {
   valid: () => boolean;
   addKeyword: (language: 'ms' | 'en', value: string) => void;
   removeKeyword: (language: 'ms' | 'en', value: string) => void;
+  documents: () => { id: number; version: number }[];
+  upload: (input: HTMLInputElement) => Promise<void>;
+  removeDocument: (doc: { id: number; version: number }) => Promise<void>;
 }
 
 const group: FaqGroup = {
@@ -164,5 +169,120 @@ describe('FaqDialog', () => {
 
     expect(dialog.inboxesUnavailable()).toBe(false);
     expect(dialog.inboxOptions()).toEqual([{ id: 3, name: 'Support', slug: 'support' }]);
+  });
+
+  describe('document section', () => {
+    const doc = (id: number, version: number) => ({
+      id,
+      uuid: `u-${id}`,
+      version,
+      name: `v${version}.pdf`,
+      mime_type: 'application/pdf',
+      size: 2048,
+      created_at: '2026-11-26T00:00:00Z',
+    });
+
+    async function open(data: FaqGroup | null) {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [FaqDialog],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideAnimationsAsync(),
+          { provide: MatDialogRef, useValue: { close: () => undefined } },
+          { provide: MAT_DIALOG_DATA, useValue: data },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(FaqDialog);
+      fixture.detectChanges();
+      return {
+        fixture,
+        http: TestBed.inject(HttpTestingController),
+        dialog: fixture.componentInstance as unknown as FaqDialogInternals,
+      };
+    }
+
+    it('tells a new, unsaved FAQ to save first and requests no documents', async () => {
+      const { fixture, http } = await open(null);
+      await fixture.whenStable();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="document-hint"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('input[type="file"]')).toBeNull();
+      http.expectNone((r) => r.url.includes('/documents'));
+    });
+
+    it('lists versions newest first for an existing FAQ', async () => {
+      const { fixture, http } = await open(group);
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/faqs/g-1/documents')).flush({ data: [doc(2, 2), doc(1, 1)] });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const rows = fixture.nativeElement.querySelectorAll('[data-testid="doc-version"]');
+      expect(rows).toHaveLength(2);
+      expect(rows[0].textContent).toContain('v2');
+      expect(rows[0].textContent).toContain('Current');
+      expect(rows[1].textContent).not.toContain('Current');
+    });
+
+    it('uploads the chosen file as multipart and reloads the versions', async () => {
+      const { fixture, http, dialog } = await open(group);
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [] });
+      await fixture.whenStable();
+
+      const file = new File(['%PDF'], 'guide.pdf', { type: 'application/pdf' });
+      const input = { files: [file], value: 'x' } as unknown as HTMLInputElement;
+      const uploading = dialog.upload(input);
+      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/faqs/g-1/document'));
+      expect(req.request.body instanceof FormData).toBe(true);
+      expect((req.request.body as FormData).get('file')).toBeInstanceOf(File);
+      req.flush({ data: doc(1, 1) });
+      await Promise.resolve();
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [doc(1, 1)] });
+      await uploading;
+
+      expect(dialog.documents()).toHaveLength(1);
+      expect(input.value).toBe('');
+    });
+
+    it('shows the server validation message when an upload is rejected', async () => {
+      const { fixture, http, dialog } = await open(group);
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [] });
+      await fixture.whenStable();
+      const open$ = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+
+      const uploading = dialog.upload({ files: [new File(['x'], 'a.pdf')], value: '' } as unknown as HTMLInputElement);
+      http
+        .expectOne((r) => r.method === 'POST')
+        .flush(
+          { message: 'bad', errors: { file: ['This file was rejected by the malware scanner.'] } },
+          { status: 422, statusText: 'Unprocessable' },
+        );
+      await uploading;
+
+      expect(open$).toHaveBeenCalledWith('This file was rejected by the malware scanner.', 'Dismiss', { duration: 5000 });
+    });
+
+    it('deletes a version only after confirmation', async () => {
+      const { fixture, http, dialog } = await open(group);
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [doc(2, 2), doc(1, 1)] });
+      await fixture.whenStable();
+      const confirm = TestBed.inject(ConfirmService);
+
+      confirm.ask = async () => false;
+      await dialog.removeDocument(dialog.documents()[0]);
+      http.expectNone((r) => r.method === 'DELETE');
+
+      confirm.ask = async () => true;
+      const removing = dialog.removeDocument(dialog.documents()[0]);
+      await Promise.resolve();
+      http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/faqs/g-1/documents/2')).flush(null, { status: 204, statusText: 'No Content' });
+      await Promise.resolve();
+      await Promise.resolve();
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [doc(1, 1)] });
+      await removing;
+
+      expect(dialog.documents().map((d) => d.version)).toEqual([1]);
+    });
   });
 });

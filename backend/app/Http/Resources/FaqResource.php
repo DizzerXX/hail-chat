@@ -12,6 +12,8 @@ class FaqResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $document = $this->group?->currentDocument;
+
         return [
             'id' => $this->id,
             'slug' => $this->group?->slug,
@@ -21,6 +23,11 @@ class FaqResource extends JsonResource
             'category' => $this->group?->category
                 ? ['id' => $this->group->category->id, 'name' => $this->group->category->name($this->language)]
                 : null,
+            'document' => $document === null ? null : [
+                'uuid' => $document->uuid,
+                'name' => $document->name,
+                'size' => $document->size,
+            ],
         ];
     }
 }

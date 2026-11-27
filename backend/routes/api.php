@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\CannedResponseController as AdminCannedResponseController;
 use App\Http\Controllers\Api\V1\Admin\ConversationController as AdminConversationController;
 use App\Http\Controllers\Api\V1\Admin\FaqCategoryController;
+use App\Http\Controllers\Api\V1\Admin\FaqDocumentController as AdminFaqDocumentController;
 use App\Http\Controllers\Api\V1\Admin\FaqGroupController;
 use App\Http\Controllers\Api\V1\Admin\InboxController as AdminInboxController;
 use App\Http\Controllers\Api\V1\Admin\LicenseController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Api\V1\Public\AppConfigController as PublicAppConfigCon
 use App\Http\Controllers\Api\V1\Public\AttachmentController as PublicAttachmentController;
 use App\Http\Controllers\Api\V1\Public\ConversationController as PublicConversationController;
 use App\Http\Controllers\Api\V1\Public\FaqController as PublicFaqController;
+use App\Http\Controllers\Api\V1\Public\FaqDocumentController as PublicFaqDocumentController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -35,6 +37,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/inboxes/{inbox:slug}/conversations', [PublicConversationController::class, 'store'])
             ->middleware('throttle:chat-start');
         Route::get('/inboxes/{inbox:slug}/faqs', [PublicFaqController::class, 'index']);
+        Route::get('/faq-documents/{faqDocument:uuid}', [PublicFaqDocumentController::class, 'show']);
         Route::get('/app-config', [PublicAppConfigController::class, 'show']);
         Route::get('/conversations/{conversation}', [PublicConversationController::class, 'show']);
         Route::post('/conversations/{conversation}/messages', [PublicConversationController::class, 'message']);
@@ -172,6 +175,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/faqs', [FaqGroupController::class, 'store']);
             Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);
             Route::delete('/faqs/{translationGroup}', [FaqGroupController::class, 'destroy']);
+            Route::get('/faqs/{translationGroup}/documents', [AdminFaqDocumentController::class, 'index']);
+            Route::post('/faqs/{translationGroup}/document', [AdminFaqDocumentController::class, 'store']);
+            Route::delete('/faqs/{translationGroup}/documents/{faqDocument}', [AdminFaqDocumentController::class, 'destroy']);
             Route::get('/faq-categories', [FaqCategoryController::class, 'index']);
             Route::post('/faq-categories', [FaqCategoryController::class, 'store']);
             Route::put('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'update']);

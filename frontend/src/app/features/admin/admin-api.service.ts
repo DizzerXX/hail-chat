@@ -11,6 +11,7 @@ import {
   CannedResponse,
   ChatSettings,
   FaqCategory,
+  FaqDocument,
   FaqGroup,
   FaqInbox,
   FaqStatus,
@@ -190,6 +191,21 @@ export class AdminApiService {
 
   deleteFaqGroup(translationGroup: string): Observable<unknown> {
     return this.http.delete(`${api}/faqs/${translationGroup}`);
+  }
+
+  faqDocuments(translationGroup: string): Observable<{ data: FaqDocument[] }> {
+    return this.http.get<{ data: FaqDocument[] }>(`${api}/faqs/${translationGroup}/documents`);
+  }
+
+  uploadFaqDocument(translationGroup: string, file: File): Observable<{ data: FaqDocument }> {
+    const body = new FormData();
+    body.append('file', file);
+
+    return this.http.post<{ data: FaqDocument }>(`${api}/faqs/${translationGroup}/document`, body);
+  }
+
+  deleteFaqDocument(translationGroup: string, id: number): Observable<unknown> {
+    return this.http.delete(`${api}/faqs/${translationGroup}/documents/${id}`);
   }
 
   // Webhooks

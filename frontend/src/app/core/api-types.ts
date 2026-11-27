@@ -95,6 +95,18 @@ export interface PublicFaq {
   answer: string;
   slug: string | null;
   category: { id: number; name: string } | null;
+  /** Current document version of the article, when it has one. */
+  document?: { uuid: string; name: string; size: number } | null;
+}
+
+export interface FaqDocument {
+  id: number;
+  uuid: string;
+  version: number;
+  name: string;
+  mime_type: string;
+  size: number;
+  created_at: string;
 }
 
 export interface CannedResponse {

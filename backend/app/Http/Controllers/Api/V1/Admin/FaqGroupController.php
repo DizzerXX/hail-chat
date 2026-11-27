@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -127,8 +128,15 @@ class FaqGroupController extends Controller
             404,
         );
 
-        // Deleting the group row cascades to its faqs and frees the slug.
-        FaqGroup::where('translation_group', $translationGroup)->delete();
+        $group = FaqGroup::with('documents')->where('translation_group', $translationGroup)->first();
+
+        // Deleting the group row cascades to its faqs and documents, and frees the slug.
+        $group?->delete();
+
+        // The rows cascade; the stored files do not.
+        foreach ($group?->documents ?? [] as $document) {
+            Storage::disk($document->disk)->delete($document->path);
+        }
 
         return response()->noContent();
     }

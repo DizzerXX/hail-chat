@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { environment } from '../../../environments/environment';
 import { Conversation, PublicFaq } from '../../core/api-types';
 import { AgentApiService } from './agent-api.service';
 
@@ -115,6 +116,16 @@ import { AgentApiService } from './agent-api.service';
       </button>
       @if (expanded() === key) {
         <p class="answer">{{ article.answer }}</p>
+        @if (article.document; as doc) {
+          <a
+            class="doc"
+            data-testid="document-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            [href]="documentUrl(doc.uuid)"
+            >{{ doc.name }}</a
+          >
+        }
         <button
           matButton
           data-testid="insert"
@@ -204,6 +215,13 @@ import { AgentApiService } from './agent-api.service';
       white-space: pre-wrap;
       color: var(--tde-ink);
     }
+    .doc {
+      display: block;
+      margin: 6px 0;
+      font-size: 13px;
+      color: var(--tde-accent);
+      word-break: break-all;
+    }
     .empty {
       margin: 8px 0;
       font-size: 13px;
@@ -261,6 +279,10 @@ export class KbTab {
         }
       });
     });
+  }
+
+  protected documentUrl(uuid: string): string {
+    return `${environment.apiUrl}/api/v1/public/faq-documents/${encodeURIComponent(uuid)}`;
   }
 
   protected toggle(key: string): void {

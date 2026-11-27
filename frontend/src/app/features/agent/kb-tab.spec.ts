@@ -258,4 +258,33 @@ describe('KbTab', () => {
     await settle(fixture);
     http.expectNone((r) => r.url.endsWith('/abc/faqs'));
   });
+
+  it('shows the current document link on an expanded article that has one', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
+      .flush({
+        data: [
+          { ...faq(1, 'With doc'), document: { uuid: 'd-uuid', name: 'guide.pdf', size: 10 } },
+          faq(2, 'No doc'),
+        ],
+      });
+    await settle(fixture);
+
+    expect(el(fixture).querySelector('[data-testid="document-link"]')).toBeNull();
+
+    const toggles = el(fixture).querySelectorAll('[data-testid="article-toggle"]');
+    (toggles[0] as HTMLElement).click();
+    fixture.detectChanges();
+    const link = el(fixture).querySelector('[data-testid="document-link"]') as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe('guide.pdf');
+    expect(link.getAttribute('href')).toMatch(/\/api\/v1\/public\/faq-documents\/d-uuid$/);
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+
+    (toggles[1] as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el(fixture).querySelector('[data-testid="document-link"]')).toBeNull();
+  });
 });

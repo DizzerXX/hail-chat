@@ -273,7 +273,7 @@ class ConversationController extends Controller
                     ->orWhere('answer', 'ilike', $like)
                     ->orWhereRaw('keywords::text ilike ?', [$like]));
             })
-            ->with('group.category')
+            ->with('group.category', 'group.currentDocument')
             ->orderByDesc('usage_count')
             ->orderBy('question')
             ->limit(50)

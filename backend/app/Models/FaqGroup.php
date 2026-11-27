@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -26,6 +27,17 @@ class FaqGroup extends Model
     public function faqs(): HasMany
     {
         return $this->hasMany(Faq::class, 'translation_group', 'translation_group');
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(FaqDocument::class)->orderByDesc('version');
+    }
+
+    /** The highest-numbered version. */
+    public function currentDocument(): HasOne
+    {
+        return $this->hasOne(FaqDocument::class)->ofMany('version', 'max');
     }
 
     public function category(): BelongsTo

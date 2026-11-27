@@ -17,6 +17,7 @@ const ALL_EVENTS = [
   'conversation.escalated',
   'conversation.closed',
   'faq.missed',
+  'faq.document_downloaded',
 ] as const;
 
 @Component({

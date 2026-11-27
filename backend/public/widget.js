@@ -175,6 +175,7 @@
   .tdec-faq-a{display:none;padding:0 12px 14px;line-height:1.5;color:#1c1b1f;white-space:pre-wrap;word-break:break-word;font-size:13.5px}
   .tdec-faq-item.open .tdec-faq-a{display:block}
   .tdec-faq-a a{color:var(--tdec-accent,#2a78d6);word-break:break-all}
+  .tdec-faq-doc{margin-top:10px;font-weight:600}
   .tdec-faq-foot{margin-top:auto;padding-top:16px}
   .tdec-faq-prompt{text-align:center;color:#52514e;font-size:13px;margin:0 0 10px}
   .tdec-faq-proceed{width:100%;background:var(--tdec-accent,#2a78d6);color:#fff;border:none;border-radius:10px;
@@ -816,6 +817,16 @@
 
             const a = element('div', 'tdec-faq-a');
             appendLinkified(a, faq.answer || '');
+            if (faq.document && faq.document.uuid) {
+                // Download link for the FAQ's current document; text + attributes only, never innerHTML.
+                const docRow = element('div', 'tdec-faq-doc');
+                const docLink = element('a', '', faq.document.name || 'Document');
+                docLink.href = config.api + '/api/v1/public/faq-documents/' + encodeURIComponent(faq.document.uuid);
+                docLink.target = '_blank';
+                docLink.rel = 'noopener noreferrer';
+                docRow.appendChild(docLink);
+                a.appendChild(docRow);
+            }
 
             q.addEventListener('click', function () {
                 item.classList.toggle('open');

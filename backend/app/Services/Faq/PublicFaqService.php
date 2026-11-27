@@ -22,7 +22,7 @@ class PublicFaqService
         return Faq::query()
             ->visibleTo($inbox)
             ->language($this->normalizeLanguage($language))
-            ->with('group.category')
+            ->with('group.category', 'group.currentDocument')
             ->get()
             ->sortBy([
                 fn (Faq $a, Faq $b) => ($a->group?->category?->position ?? PHP_INT_MAX) <=> ($b->group?->category?->position ?? PHP_INT_MAX),

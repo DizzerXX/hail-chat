@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,7 +12,8 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
-import { FaqCategory, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
+import { ConfirmService } from '../../core/confirm.service';
+import { FaqCategory, FaqDocument, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
 import { AdminApiService, FaqGroupPayload } from './admin-api.service';
 import { FaqPreview } from './faq-preview';
 import { FAQ_STATUSES } from './faq-status';
@@ -32,6 +34,7 @@ const LANGUAGES = [
 @Component({
   selector: 'app-faq-dialog',
   imports: [
+    DatePipe,
     FaqPreview,
     FormsModule,
     MatButtonModule,
@@ -147,6 +150,51 @@ const LANGUAGES = [
           </mat-tab>
         }
       </mat-tab-group>
+
+      <section class="documents">
+        <h3>Document</h3>
+        @if (group) {
+          <input
+            #fileInput
+            type="file"
+            hidden
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg"
+            (change)="upload(fileInput)"
+          />
+          <button matButton="outlined" type="button" [disabled]="uploading()" (click)="fileInput.click()">
+            <mat-icon>upload_file</mat-icon>
+            {{ documents().length > 0 ? 'Upload new version' : 'Upload document' }}
+          </button>
+          <p class="hint">
+            PDF, Office files, text or images. Visitors download the latest version from the widget.
+          </p>
+          @if (documents().length > 0) {
+            <ul class="versions">
+              @for (doc of documents(); track doc.id) {
+                <li data-testid="doc-version">
+                  <span class="ver">v{{ doc.version }}</span>
+                  <span class="doc-name">{{ doc.name }}</span>
+                  <span class="meta">{{ formatSize(doc.size) }} · {{ doc.created_at | date: 'mediumDate' }}</span>
+                  @if ($first) {
+                    <span class="current">Current</span>
+                  }
+                  <button
+                    matIconButton
+                    type="button"
+                    aria-label="Delete this version"
+                    data-testid="doc-delete"
+                    (click)="removeDocument(doc)"
+                  >
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        } @else {
+          <p class="hint" data-testid="document-hint">Save the FAQ first, then you can attach a document.</p>
+        }
+      </section>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button matButton mat-dialog-close>Cancel</button>
@@ -162,6 +210,43 @@ const LANGUAGES = [
       padding-top: 16px;
       min-width: 520px;
     }
+    .documents {
+      margin-top: 16px;
+    }
+    .documents h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+    }
+    .hint {
+      margin: 6px 0;
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    .versions {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+    }
+    .versions li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .doc-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .meta {
+      opacity: 0.7;
+    }
+    .current {
+      font-size: 11px;
+      font-weight: 600;
+    }
     .missing {
       margin-left: 6px;
       font-size: 16px;
@@ -175,6 +260,7 @@ export class FaqDialog implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly ref = inject(MatDialogRef<FaqDialog, boolean>);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly confirm = inject(ConfirmService);
   protected readonly group = inject<FaqGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
@@ -213,9 +299,70 @@ export class FaqDialog implements OnInit {
   };
 
   protected readonly busy = signal(false);
+  protected readonly documents = signal<FaqDocument[]>([]);
+  protected readonly uploading = signal(false);
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadCategories(), this.loadInboxes()]);
+    await Promise.all([this.loadCategories(), this.loadInboxes(), this.loadDocuments()]);
+  }
+
+  private async loadDocuments(): Promise<void> {
+    if (!this.group) {
+      return;
+    }
+    try {
+      this.documents.set(
+        (await firstValueFrom(this.api.faqDocuments(this.group.translation_group))).data,
+      );
+    } catch {
+      this.snackBar.open('Could not load documents.', 'Dismiss', { duration: 5000 });
+    }
+  }
+
+  protected formatSize(bytes: number): string {
+    return bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  protected async upload(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.group) {
+      return;
+    }
+
+    this.uploading.set(true);
+    try {
+      await firstValueFrom(this.api.uploadFaqDocument(this.group.translation_group, file));
+      await this.loadDocuments();
+    } catch (error) {
+      const body = (error as { error?: { message?: string; errors?: { file?: string[] } } }).error;
+      this.snackBar.open(body?.errors?.file?.[0] ?? body?.message ?? 'Upload failed.', 'Dismiss', {
+        duration: 5000,
+      });
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  protected async removeDocument(doc: FaqDocument): Promise<void> {
+    if (!this.group) {
+      return;
+    }
+    const message =
+      doc.id === this.documents()[0]?.id && this.documents().length > 1
+        ? `Delete version ${doc.version}? The previous version becomes current.`
+        : `Delete version ${doc.version}?`;
+    if (!(await this.confirm.ask({ message, danger: true }))) {
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.deleteFaqDocument(this.group.translation_group, doc.id));
+      await this.loadDocuments();
+    } catch {
+      this.snackBar.open('Could not delete the document.', 'Dismiss', { duration: 5000 });
+    }
   }
 
   private async loadCategories(): Promise<void> {

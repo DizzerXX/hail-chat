@@ -411,7 +411,7 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
     faqs: {
       ms: [
         { id: 1, language: 'ms', question: 'Adakah ia percuma?', answer: 'Ya. Lihat https://example.com/harga.' },
-        { id: 2, language: 'ms', question: 'Bagaimana ia berfungsi?', answer: 'Isi borang dan mula sembang.' },
+        { id: 2, language: 'ms', question: 'Bagaimana ia berfungsi?', answer: 'Isi borang dan mula sembang.', document: { uuid: 'd0c-uuid-1', name: '<b>panduan</b>.pdf', size: 1234 } },
       ],
       en: [{ id: 3, language: 'en', question: 'Is it free?', answer: 'Yes it is.' }],
     },
@@ -457,6 +457,15 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   await firstItem.children[0].fire('click');
   check(firstItem.classes.has('open'), 'clicking a question expands its answer');
   check(firstItem.children[1].children.some((n) => n.tag === 'a'), 'a URL in the answer becomes a link');
+
+  // An answer with a document gets a download link (text + attributes, no markup).
+  const docItem = refs.faqList.children[1];
+  const docLink = docItem.children[1].children.find((n) => n.classes.has('tdec-faq-doc'))?.children[0];
+  check(docLink?.tag === 'a', 'an answer with a document renders a download link');
+  check(docLink?.href.endsWith('/api/v1/public/faq-documents/d0c-uuid-1'), 'the link targets the public document route');
+  check(docLink?.textContent === '<b>panduan</b>.pdf', 'the link text is the file name, set as text');
+  check(docLink?.target === '_blank' && docLink?.rel === 'noopener noreferrer', 'the link opens safely in a new tab');
+  check(!firstItem.children[1].children.some((n) => n.classes.has('tdec-faq-doc')), 'an answer without a document has no download link');
 
   // Switching to English re-renders the list and preselects EN in the form.
   await refs.faqTabs.children[1].fire('click');

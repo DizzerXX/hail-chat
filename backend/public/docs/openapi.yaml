@@ -120,6 +120,21 @@ paths:
                     items: { $ref: '#/components/schemas/Faq' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/public/faq-documents/{documentUuid}:
+    get:
+      tags: [Public]
+      summary: Download an FAQ document
+      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `faq.document_downloaded` webhook.'
+      operationId: downloadFaqDocument
+      parameters:
+        - { name: documentUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/public/app-config:
     get:
       tags: [Public]
@@ -1328,6 +1343,72 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/admin/faqs/{translationGroup}/documents:
+    get:
+      tags: [Admin]
+      summary: List a FAQ group's document versions
+      description: Permission `faqs.manage`. Newest version first.
+      operationId: adminListFaqDocuments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/FaqDocument' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/admin/faqs/{translationGroup}/document:
+    post:
+      tags: [Admin]
+      summary: Upload a new document version
+      description: 'Permission `faqs.manage`. Multipart `file`: pdf, doc, docx, xls, xlsx, ppt, pptx, txt, png, jpg or jpeg, at most `ATTACHMENTS_MAX_KB`, and scanned by the antivirus when enabled. Creates version = highest + 1, which becomes the current document.'
+      operationId: adminUploadFaqDocument
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Created version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/FaqDocument' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/admin/faqs/{translationGroup}/documents/{documentId}:
+    delete:
+      tags: [Admin]
+      summary: Delete one document version
+      description: Removes the row and its file. Deleting the current version makes the highest remaining one current.
+      operationId: adminDeleteFaqDocument
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/admin/faq-categories:
     get:
       tags: [Admin]
@@ -1609,6 +1690,26 @@ webhooks:
                         closed_by: { type: string, enum: [agent, visitor] }
       responses:
         '200': { description: Acknowledge with any 2xx }
+  faq.document_downloaded:
+    post:
+      summary: A visitor downloaded the current document of an FAQ
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event: { type: string, const: faq.document_downloaded }
+                timestamp: { type: string, format: date-time }
+                data:
+                  type: object
+                  properties:
+                    document: { type: string, format: uuid }
+                    version: { type: integer }
+                    faq_group: { type: string, description: The group slug }
+                    name: { type: string, description: Original file name }
+      responses:
+        '200': { description: Acknowledge with any 2xx }
   faq.missed:
     post:
       summary: The chatbot had no answer for a visitor query
@@ -1783,7 +1884,7 @@ components:
               events:
                 type: array
                 minItems: 1
-                items: { type: string, enum: [conversation.started, conversation.closed, conversation.escalated, faq.missed] }
+                items: { type: string, enum: [conversation.started, conversation.closed, conversation.escalated, faq.missed, faq.document_downloaded] }
               inbox_id: { type: [integer, 'null'], description: null fires for all inboxes }
               is_active: { type: boolean }
     RoutingRuleBody:
@@ -1965,6 +2066,24 @@ components:
           properties:
             id: { type: integer }
             name: { type: string }
+        document:
+          type: [object, 'null']
+          description: 'Current document version of the article group, downloadable at `/api/v1/public/faq-documents/{uuid}`. Null when none.'
+          properties:
+            uuid: { type: string, format: uuid }
+            name: { type: string }
+            size: { type: integer, description: Bytes }
+
+    FaqDocument:
+      type: object
+      properties:
+        id: { type: integer }
+        uuid: { type: string, format: uuid }
+        version: { type: integer }
+        name: { type: string }
+        mime_type: { type: string }
+        size: { type: integer, description: Bytes }
+        created_at: { type: string, format: date-time }
 
     FaqTranslationInput:
       type: [object, 'null']
