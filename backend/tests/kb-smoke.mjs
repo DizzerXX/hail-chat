@@ -502,45 +502,58 @@ for (const [label, opts] of [
   check(u.panel.classes.has('open'), 'unknown slug leaves the panel as it was');
 }
 
-// ---------- scenario 12: launcher position and stacking ----------
+// ---------- scenario 12: launcher position; sits beside the chat bubble ----------
 {
-  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
-  const env = makeEnv({ attrs: { mode: 'launcher', position: 'left' }, inline: false, tdechat: { open() {} } });
-  env.run();
-  await settle();
-  const host = env.body.children[0];
-  check(/left:\s*20px/.test(host.style.cssText) && !/right:/.test(host.style.cssText), 'data-position=left puts the launcher on the left');
-  check(bottomOf(host) === 20, 'left side needs no stacking even with the chat widget present');
-  check(ui(host.shadowRoot).panel.classes.has('tdkb-side-left'), 'the panel follows the launcher side');
-}
-{
-  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
-  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false, tdechat: { open() {} } });
-  env.run();
-  await settle();
-  const host = env.body.children[0];
-  check(/right:\s*20px/.test(host.style.cssText) && bottomOf(host) >= 20 + 56, 'TDEChat present at init: launcher sits above the 56px chat bubble');
-}
-{
-  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
-  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
-  env.run();
-  await settle();
-  const host = env.body.children[0];
-  check(bottomOf(host) === 20, 'without the chat widget the launcher stays at the corner');
-  env.sandbox.window.TDEChat = { open() {} };
-  await env.windowNode.fire('load');
-  check(bottomOf(host) >= 20 + 56, 'TDEChat appearing later is picked up on window load');
-}
-{
-  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
-  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
-  env.run();
-  await settle();
-  const host = env.body.children[0];
-  env.sandbox.window.TDEChat = { open() {} };
-  await ui(host.shadowRoot).launcher.fire('click');
-  check(bottomOf(host) >= 20 + 56, 'opening the panel re-applies the offset');
+  const css = (host, prop) => Number((new RegExp('(?:^|;)' + prop + ':\\s*(\\d+)px').exec(host.style.cssText) || [])[1]);
+  const launcher = (attrs, tdechat) => makeEnv({ attrs: { mode: 'launcher', ...attrs }, inline: false, tdechat });
+  {
+    const env = launcher({ position: 'left' }, { open() {} });
+    env.run();
+    await settle();
+    const host = env.body.children[0];
+    check(/left:\s*20px/.test(host.style.cssText) && !/right:/.test(host.style.cssText), 'data-position=left puts the launcher on the left');
+    check(css(host, 'left') === 20 && css(host, 'bottom') === 20, 'left side needs no offset even with the chat widget present');
+    check(ui(host.shadowRoot).panel.classes.has('tdkb-side-left'), 'the panel follows the launcher side');
+  }
+  {
+    const env = launcher({}, { open() {} });
+    env.run();
+    await settle();
+    const host = env.body.children[0];
+    check(css(host, 'right') === 88 && css(host, 'bottom') === 20, 'TDEChat present at init: launcher sits beside the bubble (same bottom, 88px in)');
+  }
+  {
+    const env = launcher({});
+    env.run();
+    await settle();
+    const host = env.body.children[0];
+    check(css(host, 'right') === 20 && css(host, 'bottom') === 20, 'without the chat widget the launcher stays at the corner');
+    env.sandbox.window.TDEChat = { open() {} };
+    await env.windowNode.fire('load');
+    check(css(host, 'right') === 88, 'TDEChat appearing before load is picked up on load');
+  }
+  {
+    // widget.js injected after load: only tdechat:ready tells us.
+    const env = launcher({});
+    env.run();
+    await settle();
+    const host = env.body.children[0];
+    await env.windowNode.fire('load');
+    check(css(host, 'right') === 20, 'after load, still no chat widget');
+    env.sandbox.window.TDEChat = { open() {} };
+    await env.windowNode.fire('tdechat:ready');
+    check(css(host, 'right') === 88 && css(host, 'bottom') === 20, 'tdechat:ready after load applies the layout without opening the panel');
+    check(!ui(host.shadowRoot).panel.classes.has('open'), 'the panel stayed closed');
+  }
+  {
+    const env = launcher({});
+    env.run();
+    await settle();
+    const host = env.body.children[0];
+    env.sandbox.window.TDEChat = { open() {} };
+    await ui(host.shadowRoot).launcher.fire('click');
+    check(css(host, 'right') === 88, 'opening the panel re-applies the offset');
+  }
 }
 
 console.log(failures === 0 ? '\nKB SMOKE: ALL PASS' : `\nKB SMOKE: ${failures} FAILURE(S)`);

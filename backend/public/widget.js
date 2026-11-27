@@ -285,6 +285,7 @@
     window.TDEChat.open = function () {
         toggle(true);
     };
+    window.dispatchEvent(new CustomEvent('tdechat:ready'));
 
     // Closing the browser tab/window ends the chat after a short server-side
     // grace (see IdleSweepJob). pagehide is the reliable unload signal and also

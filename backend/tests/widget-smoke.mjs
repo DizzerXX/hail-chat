@@ -176,6 +176,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
         return true;
       },
     },
+    CustomEvent: class { constructor(type) { this.type = type; } },
     URL,
     JSON,
     Promise,
@@ -183,6 +184,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
       append() {}
     },
   };
+  windowNode.dispatchEvent = (event) => ((windowNode.dispatched ??= []).push(event.type), true);
   sandbox.globalThis = sandbox;
 
   vm.createContext(sandbox);
@@ -839,6 +841,7 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
 {
   const { windowNode, panel } = makeSandbox({ responses: [] });
   check(typeof windowNode.TDEChat?.open === 'function', 'widget exposes window.TDEChat.open');
+  check((windowNode.dispatched || []).includes('tdechat:ready'), 'widget fires tdechat:ready once TDEChat.open exists');
   check(!panel.classes.has('open'), 'panel starts closed');
   windowNode.TDEChat.open();
   check(panel.classes.has('open'), 'TDEChat.open() opens the panel without a click');

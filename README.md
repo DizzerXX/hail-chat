@@ -239,9 +239,10 @@ page (it is checked at click time, so load order does not matter), otherwise ope
 in a new tab, and is hidden if neither exists. A link like `https://site.example/help#kb-<slug>`
 opens and scrolls to that article (opening the panel first in launcher mode). If the inbox is
 unknown or has no articles the widget shows "Help articles are unavailable right now." and never
-throws to the host page. In launcher mode on the right, when `widget.js` is on the page the launcher automatically stacks
-directly above the chat bubble (checked at init, on window `load` and when the panel opens); use
-`data-position="left"` to put it on the other side instead. A demo ships at `/kb-demo.html`.
+throws to the host page. In launcher mode on the right, when `widget.js` is on the page the launcher automatically moves beside
+the chat bubble (same bottom, 88px in from the edge, so it never covers the chat panel). It reacts to
+the chat widget loading at any time (init, window `load`, or the `tdechat:ready` event `widget.js`
+fires); use `data-position="left"` to put it on the other side instead. A demo ships at `/kb-demo.html`.
 
 Prefer driving the API directly? It needs no authentication — the conversation UUID returned
 on start is the capability that authorizes all later calls for that conversation:

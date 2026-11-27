@@ -226,7 +226,8 @@
 
             applyCopy();
             updateHelp();
-            window.addEventListener('load', layoutHost); // widget.js may finish loading later
+            window.addEventListener('load', layoutHost); // widget.js may load later...
+            window.addEventListener('tdechat:ready', layoutHost); // ...even after load
             window.addEventListener('hashchange', function () {
                 applyHash().catch(function (e) {
                     warn('failed: ' + (e && e.message ? e.message : e));
@@ -254,13 +255,14 @@
             if (show) updateHelp();
         }
 
-        // Launcher mode: fixed to the chosen side. The chat bubble (widget.js)
-        // sits bottom-right at 20px and is 56px tall, so when it is present the
-        // launcher stacks directly above it; the panel is anchored to the launcher.
+        // Launcher mode: fixed to the chosen side. The chat bubble (widget.js) sits
+        // bottom-right at 20px and is 56px wide, so when it is present on our side
+        // the launcher goes beside it (same bottom, 20 + 56 + 12 = 88px in), clear
+        // of the chat panel. The panel is anchored to the launcher.
         function layoutHost() {
             if (config.mode !== 'launcher' || !host) return;
-            const bottom = config.position === 'right' && chatWidgetPresent() ? 88 : 20;
-            host.style.cssText = 'position:fixed;' + config.position + ':20px;bottom:' + bottom + 'px;z-index:2147483000';
+            const inset = config.position === 'right' && chatWidgetPresent() ? 88 : 20;
+            host.style.cssText = 'position:fixed;' + config.position + ':' + inset + 'px;bottom:20px;z-index:2147483000';
         }
 
         // ---------- help button ----------
