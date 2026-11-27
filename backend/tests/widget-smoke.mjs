@@ -757,5 +757,67 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(refs.status.textContent.includes('kurang 5 minit'), 'appends a coarse wait estimate');
 }
 
+// ---------- scenario 6c: skim and search tracking is sent on start ----------
+{
+  const { sandbox, panel, timeouts } = makeSandbox({
+    faqs: {
+      ms: [
+        { id: 21, language: 'ms', question: 'Bayaran bulanan', answer: 'Bayar.', slug: 'a', category: null },
+        { id: 22, language: 'ms', question: 'Tetapan semula', answer: 'Klik.', slug: 'b', category: null },
+        { id: 23, language: 'ms', question: 'Pulangan wang', answer: 'Ya.', slug: 'c', category: null },
+      ],
+      en: [],
+    },
+    responses: [{ status: 201, body: { data: conversation('bot', [visitorMessage, botMessage]) } }],
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+
+  const refs = {
+    first: panel.querySelector('.tdec-first'),
+    start: panel.querySelector('.tdec-start'),
+    faqList: panel.querySelector('.tdec-faq-list'),
+    faqSearch: panel.querySelector('.tdec-faq-search'),
+    faqProceed: panel.querySelector('.tdec-faq-proceed'),
+  };
+
+  const typeSearch = async (text) => {
+    refs.faqSearch.value = text;
+    await refs.faqSearch.fire('input');
+  };
+  const debounces = () => timeouts.filter((t) => t.ms === 1000);
+
+  // Search terms are recorded only after a 1s typing pause.
+  await typeSearch('re');
+  await typeSearch('refund');
+  check(debounces().length === 2, 'each keystroke schedules a 1s debounce');
+  debounces().forEach((t) => t.fn()); // the pause elapses
+
+  // A case-insensitive duplicate, and a too-short term, are never recorded.
+  await typeSearch('REFUND');
+  debounces().forEach((t) => t.fn());
+  await typeSearch('x');
+  debounces().forEach((t) => t.fn());
+
+  // Expand 23, expand 21, collapse 23 (collapse is not a view), re-expand 23 (no duplicate).
+  const items = () => refs.faqList.children;
+  await typeSearch('');
+  await items()[2].children[0].fire('click');
+  await items()[0].children[0].fire('click');
+  await items()[2].children[0].fire('click');
+  await items()[2].children[0].fire('click');
+
+  // Typed last and never left to the debounce: only leaving the screen records it.
+  await typeSearch(' Password ');
+  await refs.faqProceed.fire('click'); // leaving the FAQ screen records the pending term
+  refs.first.value = 'hello';
+  await refs.start.fire('click');
+
+  const sent = JSON.parse(sandbox.lastFetch.options.body);
+  check(JSON.stringify(sent.viewed_faq_ids) === '[23,21]', 'sends expanded FAQ ids in order, once each, ignoring collapses');
+  check(sent.faq_searches.join('|') === 'refund|Password', 'sends trimmed, de-duplicated search terms of 2+ chars');
+  check(sent.meta.page === 'http://localhost:8010/widget-demo.html', 'meta.page is still sent untouched');
+}
+
 console.log(failures === 0 ? '\nWIDGET SMOKE: ALL PASS' : `\nWIDGET SMOKE: ${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

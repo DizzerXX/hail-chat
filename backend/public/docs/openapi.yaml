@@ -69,6 +69,16 @@ paths:
                 visitor_phone: { type: [string, 'null'], maxLength: 50 }
                 language: { type: [string, 'null'], enum: [ms, en, null], description: Defaults to ms }
                 meta: { type: [object, 'null'], description: 'Free-form context (page URL, referrer, …)' }
+                viewed_faq_ids:
+                  type: [array, 'null']
+                  maxItems: 50
+                  items: { type: integer }
+                  description: FAQ ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped.
+                faq_searches:
+                  type: [array, 'null']
+                  maxItems: 20
+                  items: { type: string, maxLength: 200 }
+                  description: Terms the visitor searched on the FAQ screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; stored in `meta.faq_searches` (agent-only).
       responses:
         '201':
           description: Conversation created (messages included)
@@ -1902,6 +1912,18 @@ components:
           type: array
           description: Present when the endpoint includes messages
           items: { $ref: '#/components/schemas/Message' }
+        viewed_faqs:
+          type: array
+          description: FAQs the visitor opened before chatting, in order. Agent endpoints only (loaded on the single-conversation GET) — never returned on the public API.
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              question: { type: string }
+        faq_searches:
+          type: array
+          description: Terms the visitor searched on the FAQ screen before chatting. Agent endpoints only — never returned on the public API.
+          items: { type: string }
         activity:
           type: array
           description: >

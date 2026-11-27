@@ -13,6 +13,7 @@ use App\Events\MessageSent;
 use App\Http\Resources\ConversationResource;
 use App\Models\Agent;
 use App\Models\Contact;
+use App\Models\Faq;
 use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\Inbox;
@@ -67,6 +68,8 @@ class ConversationService
                 'sender_type' => SenderType::Visitor,
                 'body' => $messageBody,
             ]);
+
+            $this->recordViewedFaqs($conversation, $visitor['viewed_faq_ids'] ?? []);
 
             return [$conversation, $message];
         });
@@ -620,6 +623,55 @@ class ConversationService
     }
 
     /**
+     * Link the FAQs the visitor opened before chatting. Ids the inbox can't
+     * show (unknown, unapproved, scoped elsewhere) are dropped silently. The
+     * widget sends no timestamps, so the start time is used, offset by a
+     * microsecond per row so the opening order survives.
+     *
+     * @param  array<int, mixed>  $ids
+     */
+    private function recordViewedFaqs(Conversation $conversation, array $ids): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return;
+        }
+
+        $visible = array_flip(
+            Faq::query()->visibleTo($conversation->inbox)->whereIn('id', $ids)->pluck('id')->all(),
+        );
+
+        $at = now();
+        $rows = [];
+        foreach (array_filter($ids, fn ($id) => isset($visible[$id])) as $i => $id) {
+            $rows[$id] = ['viewed_at' => $at->copy()->addMicroseconds($i)->format('Y-m-d H:i:s.u')];
+        }
+
+        $conversation->viewedFaqs()->attach($rows);
+    }
+
+    /**
+     * Trim, de-duplicate (case-insensitively), drop terms under 2 characters,
+     * keep at most 20. The client already does this; the server doesn't trust it.
+     *
+     * @param  array<int, mixed>  $terms
+     * @return list<string>
+     */
+    private function cleanFaqSearches(array $terms): array
+    {
+        $kept = [];
+        foreach ($terms as $term) {
+            $term = trim((string) $term);
+            if (mb_strlen($term) < 2) {
+                continue;
+            }
+            $kept[mb_strtolower($term)] ??= $term;
+        }
+
+        return array_slice(array_values($kept), 0, 20);
+    }
+
+    /**
      * Merge any passed meta with normalized custom-field answers. Only fields
      * defined in settings are kept, each stored self-describing (key+label+value)
      * so the transcript stays complete even if the field config changes later.
@@ -630,6 +682,12 @@ class ConversationService
     private function buildMeta(Inbox $inbox, array $visitor): ?array
     {
         $meta = $visitor['meta'] ?? [];
+        // Only the server's own cleaned copy may land here, never a client-supplied meta key.
+        unset($meta['faq_searches']);
+        $searches = $this->cleanFaqSearches($visitor['faq_searches'] ?? []);
+        if ($searches !== []) {
+            $meta['faq_searches'] = $searches;
+        }
         $answers = $visitor['fields'] ?? [];
 
         $fields = [];

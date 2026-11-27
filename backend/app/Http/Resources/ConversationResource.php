@@ -7,6 +7,7 @@ use App\Services\CmsUrlResolver;
 use App\Services\ConversationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 
 class ConversationResource extends JsonResource
 {
@@ -47,7 +48,8 @@ class ConversationResource extends JsonResource
                 'id' => $this->team->id,
                 'name' => $this->team->name,
             ]),
-            'meta' => $this->meta,
+            // Search terms are agent-only (below); never echoed in the public meta.
+            'meta' => $this->meta === null ? null : Arr::except($this->meta, ['faq_searches']),
             // Queue position + wait estimate + agent presence, computed only for
             // the widget path (the public controller opts in) so agent list views
             // don't pay for it. Merged so all three appear as top-level fields.
@@ -61,6 +63,13 @@ class ConversationResource extends JsonResource
             'messages' => MessageResource::collection($this->whenLoaded('messages')),
             // Handling audit trail — agent-facing only; the relation is loaded
             // exclusively by the agent conversation endpoint, never the public one.
+            // What the visitor read/searched on the FAQ screen before chatting —
+            // agent-facing only, so the public routes never get them.
+            ...($request->user() !== null ? [
+                'viewed_faqs' => $this->whenLoaded('viewedFaqs', fn () => $this->viewedFaqs
+                    ->map(fn ($faq) => ['id' => $faq->id, 'question' => $faq->question])->values()),
+                'faq_searches' => $this->meta['faq_searches'] ?? [],
+            ] : []),
             'activity' => $this->whenLoaded('events', fn () => $this->events->map(fn ($event) => [
                 'type' => $event->type,
                 'actor_type' => $event->actor_type,

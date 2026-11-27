@@ -74,6 +74,11 @@
     const faqCache = {}; // language -> FAQ list, so switching tabs doesn't refetch
     let faqQuery = ''; // FAQ search text
     let faqCategory = null; // active category chip id; null = "All"
+    // What the visitor did on the FAQ screen, sent with the first message so the
+    // agent doesn't repeat it. Both are cleared once the chat has started.
+    let viewedFaqIds = []; // ids expanded, in order, de-duplicated
+    let faqSearches = []; // trimmed search terms (2+ chars), de-duplicated case-insensitively
+    let faqSearchTimer = null;
     const faqUiCopy = {
         ms: { search: 'Cari jawapan\u2026', all: 'Semua', none: 'Tiada jawapan sepadan.' },
         en: { search: 'Search answers\u2026', all: 'All', none: 'No matching answers.' },
@@ -306,6 +311,9 @@
     refs.faqSearch.addEventListener('input', function () {
         faqQuery = refs.faqSearch.value;
         applyFaqFilters();
+        // Record the term once the visitor pauses typing, not on every keystroke.
+        clearTimeout(faqSearchTimer);
+        faqSearchTimer = setTimeout(recordFaqSearch, 1000);
     });
     refs.attach.addEventListener('click', () => refs.file.click());
     refs.file.addEventListener('change', uploadFile);
@@ -615,6 +623,8 @@
             visitor_phone: visitor.visitor_phone,
             language: refs.lang.value,
             fields: fields,
+            viewed_faq_ids: viewedFaqIds,
+            faq_searches: faqSearches,
             meta: { page: location.href },
         });
 
@@ -627,6 +637,8 @@
             return;
         }
 
+        viewedFaqIds = [];
+        faqSearches = [];
         setConversation(result.data.data);
         localStorage.setItem(storageKey, conversation.uuid);
         (conversation.messages || []).forEach(render);
@@ -697,6 +709,7 @@
     // visitor keeps the language they were reading in.
     async function selectFaqLang(language) {
         if (language === faqLang) return;
+        recordFaqSearch(); // the search box is about to be cleared
         faqLang = language;
         refs.lang.value = language;
 
@@ -802,6 +815,8 @@
 
             q.addEventListener('click', function () {
                 item.classList.toggle('open');
+                // Expanding counts as reading it; collapsing does not.
+                if (item.classList.contains('open') && viewedFaqIds.indexOf(faq.id) === -1) viewedFaqIds.push(faq.id);
             });
 
             item.append(q, a);
@@ -810,8 +825,19 @@
         refs.faq.scrollTop = 0;
     }
 
+    // Remember the current search text as a term the visitor looked for.
+    function recordFaqSearch() {
+        clearTimeout(faqSearchTimer);
+        const term = faqQuery.trim().slice(0, 200);
+        if (term.length < 2 || faqSearches.length >= 20) return;
+        const lower = term.toLowerCase();
+        if (faqSearches.some(function (t) { return t.toLowerCase() === lower; })) return;
+        faqSearches.push(term);
+    }
+
     // The FAQ screen's CTA: move on to the pre-chat form.
     function goToPreChat() {
+        recordFaqSearch();
         cameFromFaq = true;
         show('pre');
         refs.first.focus();

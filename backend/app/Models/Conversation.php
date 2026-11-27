@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
@@ -103,6 +104,14 @@ class Conversation extends Model
     public function faqQueries(): HasMany
     {
         return $this->hasMany(FaqQuery::class);
+    }
+
+    /** FAQs the visitor opened on the widget before chatting, in the order they were opened. */
+    public function viewedFaqs(): BelongsToMany
+    {
+        return $this->belongsToMany(Faq::class, 'conversation_faq_views')
+            ->withPivot('viewed_at')
+            ->orderBy('conversation_faq_views.viewed_at');
     }
 
     /** Handling audit trail (accepted / transferred / abandoned / closed …). */

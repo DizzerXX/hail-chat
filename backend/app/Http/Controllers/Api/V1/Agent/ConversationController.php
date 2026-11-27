@@ -88,7 +88,7 @@ class ConversationController extends Controller
         $this->authorizeView($request, $conversation);
 
         return ConversationResource::make(
-            $conversation->load(['inbox', 'assignedAgent', 'team', 'messages.agent', 'messages.attachments', 'events'])
+            $conversation->load(['inbox', 'assignedAgent', 'team', 'messages.agent', 'messages.attachments', 'events', 'viewedFaqs'])
         );
     }
 
