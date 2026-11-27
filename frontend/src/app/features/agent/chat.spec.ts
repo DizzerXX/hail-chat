@@ -19,7 +19,7 @@ const conversation = (uuid: string): Conversation =>
     inbox: { id: 7, slug: 'support', name: 'Support' },
     meta: null,
     messages: [],
-    viewed_faqs: [{ id: 1, question: 'Seen' }],
+    viewed_faqs: [{ id: 1, question: 'Seen', answer: 'Seen answer' }],
     faq_searches: [],
     last_activity_at: '2026-11-27T00:00:00Z',
     accepted_at: null,
@@ -62,7 +62,7 @@ describe('Chat right panel tabs', () => {
         suggestionCalls++;
         r.flush({ data: [{ id: 9, language: 'en', question: 'S', answer: 'A', slug: 's', category: null }] });
       });
-      http.match((r) => r.url.endsWith('/agent/faqs')).forEach((r) => {
+      http.match((r) => r.url.endsWith('/faqs')).forEach((r) => {
         listCalls++;
         r.flush({ data: [] });
       });
@@ -136,5 +136,59 @@ describe('Chat right panel tabs', () => {
     expect(selected()).toBe('Details');
     http.match(() => true).forEach((r) => r.flush({ data: [] }));
     http.verify();
+  });
+});
+
+describe('Chat KBase insert follows the composer', () => {
+  async function insertEnabled(
+    user: Record<string, unknown>,
+    extra: Partial<Conversation>,
+  ): Promise<boolean> {
+    await TestBed.configureTestingModule({
+      imports: [Chat],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAnimationsAsync(),
+        { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ uuid: 'a' })) } },
+        { provide: EchoService, useValue: fakeEcho },
+      ],
+    }).compileComponents();
+    TestBed.inject(AuthService).user.set({ permissions: ['faqs.view'], ...user } as never);
+    const http = TestBed.inject(HttpTestingController);
+    const fixture: ComponentFixture<Chat> = TestBed.createComponent(Chat);
+    fixture.detectChanges();
+    await TestBed.inject(ApplicationRef).whenStable();
+    http
+      .expectOne((r) => r.url.endsWith('/agent/conversations/a'))
+      .flush({ data: { ...conversation('a'), ...extra } });
+    await TestBed.inject(ApplicationRef).whenStable();
+    fixture.detectChanges();
+    await TestBed.inject(ApplicationRef).whenStable();
+    http.match(() => true).forEach((r) => r.flush({ data: [] }));
+    const kb = (fixture.componentInstance as unknown as { kbTab: () => { canInsert: () => boolean } }).kbTab();
+    return kb.canInsert();
+  }
+
+  it('is enabled when the agent can reply to their own active chat', async () => {
+    expect(await insertEnabled({ agent: { id: 3 } }, { assigned_agent: { id: 3, display_name: 'Me' } })).toBe(true);
+  });
+
+  it('is disabled for an account without an agent profile on an open chat', async () => {
+    expect(await insertEnabled({}, { assigned_agent: { id: 3, display_name: 'Other' } })).toBe(false);
+  });
+
+  it('is disabled when viewing another agent\'s chat without assign rights', async () => {
+    expect(await insertEnabled({ agent: { id: 3 } }, { assigned_agent: { id: 9, display_name: 'Other' } })).toBe(false);
+  });
+
+  it('is disabled while the chat is queued, not yet active', async () => {
+    expect(
+      await insertEnabled(
+        { agent: { id: 3 } },
+        { status: 'awaiting_acceptance', assigned_agent: { id: 3, display_name: 'Me' } },
+      ),
+    ).toBe(false);
   });
 });

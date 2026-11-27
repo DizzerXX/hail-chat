@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { Conversation, PublicFaq } from '../../core/api-types';
 import { KbTab } from './kb-tab';
@@ -56,18 +57,23 @@ describe('KbTab', () => {
 
   it('shows visitor-read section only when viewed_faqs present', async () => {
     const { fixture, http } = await setup(
-      conversation({ viewed_faqs: [{ id: 5, question: 'How do I reset?' }] }),
+      conversation({ viewed_faqs: [{ id: 5, question: 'How do I reset?', answer: 'Use the link.' }] }),
     );
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [] });
     await settle(fixture);
     expect(el(fixture).textContent).toContain('Visitor read');
     expect(el(fixture).textContent).toContain('How do I reset?');
 
+    // Every Visitor read row expands to its answer, even when the list never loaded it.
+    (el(fixture).querySelector('[data-testid="article-toggle"]') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el(fixture).textContent).toContain('Use the link.');
+
     fixture.componentRef.setInput('conversation', conversation({ uuid: 'other', viewed_faqs: [] }));
     fixture.detectChanges();
     http.expectOne((r) => r.url.endsWith('/other/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/other/faqs')).flush({ data: [] });
     await settle(fixture);
     expect(el(fixture).textContent).not.toContain('Visitor read');
     expect(el(fixture).textContent).not.toContain('Visitor searched');
@@ -76,14 +82,14 @@ describe('KbTab', () => {
   it('searched chip runs the term in the KB search', async () => {
     const { fixture, http } = await setup(conversation({ faq_searches: ['refund'] }));
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [] });
     await settle(fixture);
 
     (el(fixture).querySelector('[data-testid="searched-chip"]') as HTMLElement).click();
-    const req = http.expectOne((r) => r.url.endsWith('/agent/faqs'));
+    const req = http.expectOne((r) => r.url.endsWith('/abc/faqs'));
     expect(req.request.params.get('search')).toBe('refund');
-    expect(req.request.params.get('language')).toBe('en');
-    expect(req.request.params.get('inbox_id')).toBe('7');
+    expect(req.request.params.has('language')).toBe(false);
+    expect(req.request.params.has('inbox_id')).toBe(false);
     req.flush({ data: [faq(1, 'Refund policy')] });
     await settle(fixture);
     expect((el(fixture).querySelector('input') as HTMLInputElement).value).toBe('refund');
@@ -93,7 +99,7 @@ describe('KbTab', () => {
   it('insert emits answer and calls kbUsed, even when kbUsed fails', async () => {
     const { fixture, http } = await setup(conversation());
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [faq(1, 'Q one')] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [faq(1, 'Q one')] });
     await settle(fixture);
     const emitted: string[] = [];
     fixture.componentInstance.insert.subscribe((t) => emitted.push(t));
@@ -102,7 +108,7 @@ describe('KbTab', () => {
     fixture.detectChanges();
     (el(fixture).querySelector('[data-testid="insert"]') as HTMLElement).click();
     http
-      .expectOne((r) => r.method === 'POST' && r.url.endsWith('/agent/faqs/1/used'))
+      .expectOne((r) => r.method === 'POST' && r.url.endsWith('/abc/faqs/1/used'))
       .flush(null, { status: 500, statusText: 'Server Error' });
     expect(emitted).toEqual(['Answer 1']);
   });
@@ -110,7 +116,7 @@ describe('KbTab', () => {
   it('insert disabled when canInsert is false', async () => {
     const { fixture, http } = await setup(conversation(), { canInsert: false });
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [faq(1, 'Q one')] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [faq(1, 'Q one')] });
     await settle(fixture);
     (el(fixture).querySelector('[data-testid="article-toggle"]') as HTMLElement).click();
     fixture.detectChanges();
@@ -122,7 +128,7 @@ describe('KbTab', () => {
     const { fixture, http } = await setup(conversation());
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
     http
-      .expectOne((r) => r.url.endsWith('/agent/faqs'))
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
       .flush({
         data: [faq(1, 'A', { id: 3, name: 'Billing' }), faq(2, 'B', { id: 4, name: 'Tech' }), faq(3, 'C', { id: 3, name: 'Billing' })],
       });
@@ -137,15 +143,15 @@ describe('KbTab', () => {
     input.value = '  pass ';
     input.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(299);
-    http.expectNone((r) => r.url.endsWith('/agent/faqs'));
+    http.expectNone((r) => r.url.endsWith('/abc/faqs'));
     vi.advanceTimersByTime(1);
-    const searched = http.expectOne((r) => r.url.endsWith('/agent/faqs'));
+    const searched = http.expectOne((r) => r.url.endsWith('/abc/faqs'));
     expect(searched.request.params.get('search')).toBe('pass');
     searched.flush({ data: [] });
     vi.useRealTimers();
 
     (el(fixture).querySelectorAll('[data-testid="category-chip"]')[2] as HTMLElement).click();
-    const byCategory = http.expectOne((r) => r.url.endsWith('/agent/faqs'));
+    const byCategory = http.expectOne((r) => r.url.endsWith('/abc/faqs'));
     expect(byCategory.request.params.get('category_id')).toBe('4');
     expect(byCategory.request.params.get('search')).toBe('pass');
     byCategory.flush({ data: [] });
@@ -153,11 +159,11 @@ describe('KbTab', () => {
 
   it('hint counts viewed, searched and suggested; shows a message on 403', async () => {
     const { fixture, http } = await setup(
-      conversation({ viewed_faqs: [{ id: 5, question: 'Q' }], faq_searches: ['a', 'b'] }),
+      conversation({ viewed_faqs: [{ id: 5, question: 'Q', answer: 'A' }], faq_searches: ['a', 'b'] }),
     );
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [faq(9, 'S')] });
     http
-      .expectOne((r) => r.url.endsWith('/agent/faqs'))
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
       .flush({ message: 'no' }, { status: 403, statusText: 'Forbidden' });
     await settle(fixture);
     expect(fixture.componentInstance.hint()).toBe(4);
@@ -167,7 +173,7 @@ describe('KbTab', () => {
   it('destroy clears a pending debounce so no search request is sent', async () => {
     const { fixture, http } = await setup(conversation());
     http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
-    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [] });
     await settle(fixture);
 
     vi.useFakeTimers();
@@ -176,6 +182,80 @@ describe('KbTab', () => {
     input.dispatchEvent(new Event('input'));
     fixture.destroy();
     vi.advanceTimersByTime(1000);
-    http.expectNone((r) => r.url.endsWith('/agent/faqs'));
+    http.expectNone((r) => r.url.endsWith('/abc/faqs'));
+  });
+
+  it('shows category chips even when there is only one category', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
+      .flush({ data: [faq(1, 'A', { id: 3, name: 'Billing' })] });
+    await settle(fixture);
+    const chips = [...el(fixture).querySelectorAll('[data-testid="category-chip"]')].map(
+      (c) => c.textContent?.trim(),
+    );
+    expect(chips).toEqual(['All', 'Billing']);
+  });
+
+  it('tags articles whose language differs from the conversation', async () => {
+    const { fixture, http } = await setup(conversation({ language: 'ms' }));
+    http
+      .expectOne((r) => r.url.endsWith('/faq-suggestions'))
+      .flush({ data: [{ ...faq(1, 'Fallback article'), language: 'en' }, { ...faq(2, 'Same language'), language: 'ms' }] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
+      .flush({ data: [{ ...faq(3, 'Result article'), language: 'en' }] });
+    await settle(fixture);
+    const tags = [...el(fixture).querySelectorAll('[data-testid="lang-tag"]')].map((t) => t.textContent?.trim());
+    expect(tags).toEqual(['EN', 'EN']);
+    const rows = [...el(fixture).querySelectorAll('.article')];
+    expect(rows[1].querySelector('[data-testid="lang-tag"]')).toBeNull();
+  });
+
+  it('a failed search clears the previous results and shows the snackbar', async () => {
+    const { fixture, http } = await setup(conversation());
+    const open = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+    http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [faq(1, 'Old result')] });
+    await settle(fixture);
+    expect(el(fixture).textContent).toContain('Old result');
+
+    fixture.componentInstance['searchFor']('new term');
+    http
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
+      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    expect(el(fixture).textContent).not.toContain('Old result');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries the first list load the next time the tab is activated', async () => {
+    const { fixture, http } = await setup(conversation(), { active: true });
+    http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/faqs'))
+      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    await settle(fixture);
+    http.expectNone((r) => r.url.endsWith('/abc/faqs'));
+
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await settle(fixture);
+    http.expectOne((r) => r.url.endsWith('/abc/faqs')).flush({ data: [faq(1, 'Now loaded')] });
+    await settle(fixture);
+    expect(el(fixture).textContent).toContain('Now loaded');
+
+    // Once loaded, re-activating does not refetch.
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await settle(fixture);
+    http.expectNone((r) => r.url.endsWith('/abc/faqs'));
   });
 });

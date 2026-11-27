@@ -450,7 +450,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
                 <div class="tab-pad">
                   <app-kb-tab
                     [conversation]="conversation"
-                    [canInsert]="isOpen()"
+                    [canInsert]="canSend()"
                     [active]="tabIndex() === 1"
                     (insert)="insertAnswer($event)"
                   />

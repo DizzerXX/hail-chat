@@ -43,7 +43,7 @@ export interface Conversation {
   created_at: string;
   messages?: Message[];
   activity?: ConversationEvent[];
-  viewed_faqs?: { id: number; question: string }[];
+  viewed_faqs?: { id: number; question: string; answer: string }[];
   faq_searches?: string[];
 }
 

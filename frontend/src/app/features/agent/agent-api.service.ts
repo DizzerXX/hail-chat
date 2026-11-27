@@ -104,23 +104,20 @@ export class AgentApiService {
     return this.http.put<{ data: AgentProfile }>(`${api}/agent/status`, { status });
   }
 
-  kbSearch(query: {
-    language: string;
-    inboxId?: number;
-    search?: string;
-    categoryId?: number;
-  }): Observable<{ data: PublicFaq[] }> {
-    const params: Record<string, string> = { language: query.language };
-    if (query.inboxId !== undefined) {
-      params['inbox_id'] = String(query.inboxId);
-    }
+  kbSearch(
+    uuid: string,
+    query: { search?: string; categoryId?: number } = {},
+  ): Observable<{ data: PublicFaq[] }> {
+    const params: Record<string, string> = {};
     if (query.search) {
       params['search'] = query.search;
     }
     if (query.categoryId !== undefined) {
       params['category_id'] = String(query.categoryId);
     }
-    return this.http.get<{ data: PublicFaq[] }>(`${api}/agent/faqs`, { params });
+    return this.http.get<{ data: PublicFaq[] }>(`${api}/agent/conversations/${uuid}/faqs`, {
+      params,
+    });
   }
 
   kbSuggestions(uuid: string): Observable<{ data: PublicFaq[] }> {
@@ -129,8 +126,8 @@ export class AgentApiService {
     );
   }
 
-  kbUsed(id: number): Observable<unknown> {
-    return this.http.post(`${api}/agent/faqs/${id}/used`, {});
+  kbUsed(uuid: string, id: number): Observable<unknown> {
+    return this.http.post(`${api}/agent/conversations/${uuid}/faqs/${id}/used`, {});
   }
 
   translateMessage(uuid: string, messageId: number, target?: string): Observable<{ data: Message }> {

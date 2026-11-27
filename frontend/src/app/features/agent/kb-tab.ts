@@ -20,13 +20,8 @@ import { AgentApiService } from './agent-api.service';
       <section>
         <h4>Visitor read</h4>
         @for (item of viewed(); track item.id) {
-          @let article = known(item.id);
           <div class="article">
-            @if (article) {
-              <ng-container *ngTemplateOutlet="row; context: { $implicit: article, key: 'v' + item.id }" />
-            } @else {
-              <div class="title static">{{ item.question }}</div>
-            }
+            <ng-container *ngTemplateOutlet="row; context: { $implicit: item, key: 'v' + item.id }" />
           </div>
         }
       </section>
@@ -66,7 +61,7 @@ import { AgentApiService } from './agent-api.service';
         [value]="term()"
         (input)="onInput($any($event.target).value)"
       />
-      @if (categories().length > 1) {
+      @if (categories().length > 0) {
         <div class="chips">
           <button
             type="button"
@@ -114,6 +109,9 @@ import { AgentApiService } from './agent-api.service';
         (click)="toggle(key)"
       >
         {{ article.question }}
+        @if (article.language && article.language !== conversation().language) {
+          <span class="lang" data-testid="lang-tag">{{ article.language.toUpperCase() }}</span>
+        }
       </button>
       @if (expanded() === key) {
         <p class="answer">{{ article.answer }}</p>
@@ -191,8 +189,14 @@ import { AgentApiService } from './agent-api.service';
       text-align: left;
       cursor: pointer;
     }
-    .title.static {
-      cursor: default;
+    .lang {
+      margin-left: 6px;
+      padding: 0 6px;
+      border: 1px solid var(--tde-border);
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--tde-muted);
     }
     .answer {
       margin: 6px 0;
@@ -259,10 +263,6 @@ export class KbTab {
     });
   }
 
-  protected known(id: number): PublicFaq | undefined {
-    return [...this.results(), ...this.suggestions()].find((faq) => faq.id === id);
-  }
-
   protected toggle(key: string): void {
     this.expanded.update((current) => (current === key ? null : key));
   }
@@ -290,7 +290,7 @@ export class KbTab {
       return;
     }
     // Usage counting is best effort; a failure must never block the insert.
-    this.api.kbUsed(article.id).subscribe({ error: () => undefined });
+    this.api.kbUsed(this.conversation().uuid, article.id).subscribe({ error: () => undefined });
     this.insert.emit(article.answer);
   }
 
@@ -337,12 +337,7 @@ export class KbTab {
     const sequence = ++this.sequence;
 
     this.api
-      .kbSearch({
-        language: conversation.language,
-        inboxId: conversation.inbox?.id,
-        search,
-        categoryId: categoryId ?? undefined,
-      })
+      .kbSearch(conversation.uuid, { search, categoryId: categoryId ?? undefined })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
@@ -370,6 +365,12 @@ export class KbTab {
             this.results.set([]);
             this.error.set('You do not have access to this inbox’s knowledge base.');
           } else {
+            // Never leave the previous term's results under the new term or chip.
+            this.results.set([]);
+            // A failed first load must be retried the next time the tab is shown.
+            if (!this.loaded()) {
+              this.listRequested = false;
+            }
             this.snackBar.open('Could not search the knowledge base.', 'Dismiss', { duration: 4000 });
           }
         },
