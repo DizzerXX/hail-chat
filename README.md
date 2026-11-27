@@ -211,6 +211,35 @@ label are admin-editable (surfaced via `/public/app-config`); FAQs themselves ar
 straight to the human queue instead of entering the FAQ bot — the FAQ screen already served the
 self-service role.
 
+### Embedding the knowledge base
+
+[backend/public/kb.js](backend/public/kb.js) is a read-only help centre for **any other website**:
+browse, search, filter by category, switch BM/EN and download documents. It lists the inbox's
+approved FAQs (`GET /api/v1/public/inboxes/{slug}/faqs`) and needs no other setup. Standalone,
+no build step; everything renders in a shadow root, so the host page's CSS cannot restyle it.
+
+```html
+<div data-tdechat-kb></div>
+<script src="https://tdechat.example.com/kb.js" data-inbox="website" data-language="ms"></script>
+```
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `data-inbox` | (required) | Inbox slug whose FAQs are shown |
+| `data-language` | `ms` | Starting language, `ms` or `en` (the tabs switch it) |
+| `data-api` | the script's own origin | API base URL |
+| `data-mode` | `inline` | `inline` renders into the target; `launcher` adds a floating button and panel |
+| `data-target` | `[data-tdechat-kb]` | CSS selector of the element to render into (inline mode only; a missing target logs one `console.warn` and renders nothing) |
+| `data-chat-url` | none | http(s) link the "Still need help?" button opens when the chat widget is not on the page |
+| `data-accent` | `#2a78d6` | Accent colour; only `#hex`, `rgb(...)` and `hsl(...)` are accepted |
+
+The "Still need help? Chat with us" button calls `window.TDEChat.open()` when `widget.js` is on the
+page (it is checked at click time, so load order does not matter), otherwise opens `data-chat-url`
+in a new tab, and is hidden if neither exists. A link like `https://site.example/help#kb-<slug>`
+opens and scrolls to that article (opening the panel first in launcher mode). If the inbox is
+unknown or has no articles the widget shows "Help articles are unavailable right now." and never
+throws to the host page. A demo ships at `/kb-demo.html`.
+
 Prefer driving the API directly? It needs no authentication — the conversation UUID returned
 on start is the capability that authorizes all later calls for that conversation:
 

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telediant — TDEChat knowledge base demo</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c1b1f; }
+    header { background: #0d366b; color: #fff; padding: 50px 24px 60px; text-align: center; }
+    header h1 { margin: 0 0 10px; font-size: 32px; }
+    header p { margin: 0; opacity: .85; }
+    main { max-width: 760px; margin: -30px auto 60px; padding: 0 24px; }
+    .card { background: #fff; border: 1px solid #e1e0d9; border-radius: 14px; padding: 24px; margin-bottom: 24px; box-shadow: 0 8px 28px rgba(0,0,0,.08); }
+    h2 { font-size: 18px; margin-top: 0; }
+    pre { background: #f4f4f2; border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 12.5px; }
+    p.hint { color: #52514e; }
+    /* Host-page CSS that must NOT leak into the knowledge base (it lives in a shadow root). */
+    button { background: hotpink !important; font-size: 30px !important; }
+    pre, header, h2, p { font-family: Georgia, serif; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Telediant</h1>
+    <p>Stand-in customer site for the embeddable knowledge base (<code>kb.js</code>).</p>
+  </header>
+  <main>
+    <p class="hint">
+      This page is meant to be served from a different origin than the API
+      (for example <code>python3 -m http.server 8090</code> next to a copy of this file) while the backend
+      runs on <code>http://127.0.0.1:8010</code>. The buttons on this page are styled hot pink on purpose:
+      the knowledge base must not pick that up.
+    </p>
+
+    <div class="card">
+      <h2>1. Inline mode</h2>
+      <p class="hint">Renders into the element marked <code>data-tdechat-kb</code>. The help button opens
+        <code>data-chat-url</code> until the chat widget is on the page (section 3).
+        Deep link: <a href="#kb-reset-password">#kb-reset-password</a> (use a real article slug).</p>
+      <div data-tdechat-kb></div>
+      <script src="http://127.0.0.1:8010/kb.js"
+              data-api="http://127.0.0.1:8010"
+              data-inbox="website"
+              data-language="ms"
+              data-accent="#0d366b"
+              data-chat-url="http://127.0.0.1:8010/widget-demo.html"></script>
+    </div>
+
+    <div class="card">
+      <h2>2. Launcher mode</h2>
+      <p class="hint">The round <strong>?</strong> button in the bottom-right corner opens the same
+        knowledge base in a floating panel. It shares that corner with the chat bubble from section 3.</p>
+      <script src="http://127.0.0.1:8010/kb.js"
+              data-api="http://127.0.0.1:8010"
+              data-inbox="website"
+              data-mode="launcher"
+              data-language="en"></script>
+    </div>
+
+    <div class="card">
+      <h2>3. Alongside the chat widget</h2>
+      <p class="hint">Loads <code>widget.js</code> after the knowledge bases above. From then on the
+        "Still need help?" buttons call <code>TDEChat.open()</code> and open the chat panel instead of
+        the link (the check happens at click time, so load order does not matter).</p>
+      <button id="load-chat" type="button">Load chat widget</button>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('load-chat').addEventListener('click', function () {
+      var s = document.createElement('script');
+      s.src = 'http://127.0.0.1:8010/widget.js';
+      s.dataset.api = 'http://127.0.0.1:8010';
+      s.dataset.inbox = 'website';
+      s.dataset.reverbKey = '2u9eba7mjqniaseqgf4q';
+      s.dataset.wsHost = '127.0.0.1';
+      s.dataset.wsPort = '8080';
+      s.dataset.language = 'ms';
+      document.body.appendChild(s);
+      this.disabled = true;
+    });
+  </script>
+</body>
+</html>

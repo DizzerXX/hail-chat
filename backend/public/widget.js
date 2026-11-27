@@ -280,6 +280,12 @@
         toggle(!open);
     });
 
+    // The one global: lets other scripts on the page (kb.js) open the chat panel.
+    window.TDEChat = window.TDEChat || {};
+    window.TDEChat.open = function () {
+        toggle(true);
+    };
+
     // Closing the browser tab/window ends the chat after a short server-side
     // grace (see IdleSweepJob). pagehide is the reliable unload signal and also
     // covers bfcache; a plain refresh reconnects and clears the flag in time.

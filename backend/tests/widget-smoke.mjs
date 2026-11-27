@@ -835,5 +835,16 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(sent.meta.page === 'http://localhost:8010/widget-demo.html', 'meta.page is still sent untouched');
 }
 
+// ---------- scenario: TDEChat.open() opens the panel programmatically ----------
+{
+  const { windowNode, panel } = makeSandbox({ responses: [] });
+  check(typeof windowNode.TDEChat?.open === 'function', 'widget exposes window.TDEChat.open');
+  check(!panel.classes.has('open'), 'panel starts closed');
+  windowNode.TDEChat.open();
+  check(panel.classes.has('open'), 'TDEChat.open() opens the panel without a click');
+  windowNode.TDEChat.open();
+  check(panel.classes.has('open'), 'calling it again keeps the panel open');
+}
+
 console.log(failures === 0 ? '\nWIDGET SMOKE: ALL PASS' : `\nWIDGET SMOKE: ${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
