@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InboxRequest;
 use App\Http\Resources\Admin\AdminInboxResource;
+use App\Models\FaqGroup;
 use App\Models\Inbox;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -48,6 +49,12 @@ class InboxController extends Controller
             $inbox->conversations()->exists(),
             409,
             'This inbox has conversations and cannot be deleted; deactivate it instead.',
+        );
+
+        abort_if(
+            FaqGroup::where('inbox_id', $inbox->id)->exists(),
+            409,
+            'This inbox has FAQs scoped to it; move or delete them first.',
         );
 
         $inbox->delete();
