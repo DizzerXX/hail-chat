@@ -15,6 +15,7 @@ use App\Http\Resources\FaqResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Agent;
 use App\Models\Conversation;
+use App\Models\Faq;
 use App\Models\Team;
 use App\Services\ConversationService;
 use App\Services\Faq\FaqMatcher;
@@ -240,6 +241,61 @@ class ConversationController extends Controller
             : $matcher->suggest($first->body, $conversation->language, $conversation->inbox);
 
         return FaqResource::collection($faqs);
+    }
+
+    /**
+     * Searchable KB for the conversation on screen: its language and inbox,
+     * gated by the same rule as opening the conversation.
+     */
+    public function faqs(Request $request, Conversation $conversation): AnonymousResourceCollection
+    {
+        $this->authorizeView($request, $conversation);
+
+        $validated = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'category_id' => ['sometimes', 'integer'],
+        ]);
+
+        $search = $validated['search'] ?? null;
+
+        $faqs = Faq::query()
+            ->visibleTo($conversation->inbox)
+            ->language($conversation->language)
+            ->when(isset($validated['category_id']), fn ($q) => $q->whereHas(
+                'group',
+                fn ($g) => $g->where('category_id', $validated['category_id']),
+            ))
+            ->when($search !== null && $search !== '', function ($q) use ($search) {
+                $like = '%'.addcslashes($search, '\\%_').'%';
+
+                $q->where(fn ($w) => $w
+                    ->where('question', 'ilike', $like)
+                    ->orWhere('answer', 'ilike', $like)
+                    ->orWhereRaw('keywords::text ilike ?', [$like]));
+            })
+            ->with('group.category')
+            ->orderByDesc('usage_count')
+            ->orderBy('question')
+            ->limit(50)
+            ->get();
+
+        return FaqResource::collection($faqs);
+    }
+
+    /** An agent used this article in the conversation: bump its usage count. */
+    public function faqUsed(Request $request, Conversation $conversation, Faq $faq): Response
+    {
+        $this->authorizeView($request, $conversation);
+
+        // Same visibility as the list: fails closed for a null group or an unapproved FAQ.
+        abort_unless(
+            Faq::query()->visibleTo($conversation->inbox)->whereKey($faq->id)->exists(),
+            404,
+        );
+
+        $faq->increment('usage_count');
+
+        return response()->noContent();
     }
 
     private function requireAgent(Request $request): Agent

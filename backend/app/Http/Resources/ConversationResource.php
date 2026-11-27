@@ -68,7 +68,7 @@ class ConversationResource extends JsonResource
             // routes, webhook payloads and broadcasts never carry them.
             ...($request->attributes->get('agent_conversation_view') ? [
                 'viewed_faqs' => $this->whenLoaded('viewedFaqs', fn () => $this->viewedFaqs
-                    ->map(fn ($faq) => ['id' => $faq->id, 'question' => $faq->question])->values()),
+                    ->map(fn ($faq) => ['id' => $faq->id, 'question' => $faq->question, 'answer' => $faq->answer])->values()),
                 'faq_searches' => $this->meta['faq_searches'] ?? [],
             ] : []),
             'activity' => $this->whenLoaded('events', fn () => $this->events->map(fn ($event) => [

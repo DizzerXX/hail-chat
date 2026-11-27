@@ -71,14 +71,12 @@ paths:
                 meta: { type: [object, 'null'], description: 'Free-form context (page URL, referrer, …)' }
                 viewed_faq_ids:
                   type: [array, 'null']
-                  maxItems: 50
                   items: { type: integer }
-                  description: FAQ ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped.
+                  description: FAQ ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped. Extra items are ignored (first 50 kept).
                 faq_searches:
                   type: [array, 'null']
-                  maxItems: 20
                   items: { type: string, maxLength: 200 }
-                  description: Terms the visitor searched on the FAQ screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; stored in `meta.faq_searches` (agent-only).
+                  description: Terms the visitor searched on the FAQ screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; extra items are ignored (first 20 kept). Stored in `meta.faq_searches` (agent-only).
       responses:
         '201':
           description: Conversation created (messages included)
@@ -660,29 +658,21 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/agent/faqs:
+  /api/v1/agent/conversations/{conversationUuid}/faqs:
     get:
       tags: [Agent]
-      summary: Search the knowledge base
-      description: Approved articles in one language, ordered by usage count (descending) then question, at most 50. Without `inbox_id` only articles open to every inbox are returned; with it, those plus the inbox's own. `inbox_id` must be an inbox the agent works unless the user has `conversations.view_all`. Permission `faqs.view`.
-      operationId: searchAgentFaqs
+      summary: Search the knowledge base for a conversation
+      description: Approved articles in the conversation's language that are open to its inbox (articles open to every inbox plus the inbox's own), ordered by usage count (descending) then question, at most 50. Permission `faqs.view`; access follows the same rules as viewing the conversation, so an agent assigned to the conversation can always search it.
+      operationId: searchConversationFaqs
       security: [{ bearerAuth: [] }]
       parameters:
-        - name: language
-          in: query
-          required: false
-          description: Defaults to the configured default language.
-          schema: { type: string, enum: [ms, en] }
+        - $ref: '#/components/parameters/ConversationUuid'
         - name: search
           in: query
           required: false
           description: Case-insensitive match on question, answer and keywords.
           schema: { type: string, maxLength: 200 }
         - name: category_id
-          in: query
-          required: false
-          schema: { type: integer }
-        - name: inbox_id
           in: query
           required: false
           schema: { type: integer }
@@ -700,16 +690,18 @@ paths:
                     items: { $ref: '#/components/schemas/Faq' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/agent/faqs/{id}/used:
+  /api/v1/agent/conversations/{conversationUuid}/faqs/{id}/used:
     post:
       tags: [Agent]
-      summary: Record that an article was used
-      description: Increments the article's usage count. 404 unless the article is approved and is either open to every inbox or scoped to an inbox the agent works (or the user has `conversations.view_all`). Permission `faqs.view`.
+      summary: Record that an article was used in a conversation
+      description: Increments the article's usage count. 404 unless the article is approved and open to the conversation's inbox. Permission `faqs.view`; access follows the same rules as viewing the conversation.
       operationId: markFaqUsed
       security: [{ bearerAuth: [] }]
       parameters:
+        - $ref: '#/components/parameters/ConversationUuid'
         - name: id
           in: path
           required: true
@@ -1914,15 +1906,16 @@ components:
           items: { $ref: '#/components/schemas/Message' }
         viewed_faqs:
           type: array
-          description: FAQs the visitor opened before chatting, in order. Agent endpoints only (loaded on the single-conversation GET) — never returned on the public API.
+          description: FAQs the visitor opened before chatting, in order. Agent single-conversation GET only — never returned on the public API.
           items:
             type: object
             properties:
               id: { type: integer }
               question: { type: string }
+              answer: { type: string }
         faq_searches:
           type: array
-          description: Terms the visitor searched on the FAQ screen before chatting. Agent endpoints only — never returned on the public API.
+          description: Terms the visitor searched on the FAQ screen before chatting. Agent single-conversation GET only — never returned on the public API.
           items: { type: string }
         activity:
           type: array

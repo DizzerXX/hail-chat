@@ -15,6 +15,7 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -107,6 +108,33 @@ class FaqSkimTest extends TestCase
         $this->assertSame(array_slice($ids, 0, 50), $this->viewedIds($uuid));
     }
 
+    public function test_a_forged_flood_of_viewed_ids_is_sliced_before_the_query(): void
+    {
+        $early = Faq::factory()->create();
+        $late = Faq::factory()->create();
+
+        // A few thousand distinct ids (Laravel's per-item validation makes 70,000
+        // take ~17s here; the pre-slice is what is under test, not the count).
+        // The real FAQs sit at index 0 and 300, so only the first survives the slice.
+        $ids = range(1_000_000, 1_002_997);
+        array_splice($ids, 300, 0, [$late->id]);
+        array_unshift($ids, $early->id);
+
+        // Count only the forged ids that reach the faqs query (the inbox id binds too).
+        $bound = [];
+        DB::listen(function ($query) use (&$bound) {
+            if (str_contains($query->sql, 'from "faqs"') && str_contains($query->sql, '"id" in')) {
+                $bound[] = count(array_filter($query->bindings, fn ($b) => is_int($b) && $b >= 1_000_000));
+            }
+        });
+
+        $uuid = $this->start(['viewed_faq_ids' => $ids])->assertCreated()->json('data.uuid');
+
+        $this->assertNotEmpty($bound);
+        $this->assertLessThanOrEqual(200, max($bound));
+        $this->assertSame([$early->id], $this->viewedIds($uuid));
+    }
+
     public function test_client_supplied_meta_faq_searches_is_replaced_by_the_cleaned_list(): void
     {
         $uuid = $this->start([
@@ -164,8 +192,8 @@ class FaqSkimTest extends TestCase
         $this->getJson("/api/v1/agent/conversations/{$uuid}")
             ->assertOk()
             ->assertJsonPath('data.viewed_faqs', [
-                ['id' => $b->id, 'question' => $b->question],
-                ['id' => $a->id, 'question' => $a->question],
+                ['id' => $b->id, 'question' => $b->question, 'answer' => $b->answer],
+                ['id' => $a->id, 'question' => $a->question, 'answer' => $a->answer],
             ])
             ->assertJsonPath('data.faq_searches', ['refund']);
     }

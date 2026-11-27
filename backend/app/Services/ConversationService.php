@@ -632,7 +632,9 @@ class ConversationService
      */
     private function recordViewedFaqs(Conversation $conversation, array $ids): void
     {
-        $ids = array_values(array_unique(array_map('intval', $ids)));
+        // Bound the work before touching the database: a forged request must not
+        // become a huge whereIn. Only the first 50 visible ids are kept anyway.
+        $ids = array_slice(array_values(array_unique(array_map('intval', $ids))), 0, 200);
         if ($ids === []) {
             return;
         }
