@@ -643,7 +643,8 @@ class ConversationService
 
         $at = now();
         $rows = [];
-        foreach (array_filter($ids, fn ($id) => isset($visible[$id])) as $i => $id) {
+        $ids = array_slice(array_values(array_filter($ids, fn ($id) => isset($visible[$id]))), 0, 50);
+        foreach ($ids as $i => $id) {
             $rows[$id] = ['viewed_at' => $at->copy()->addMicroseconds($i)->format('Y-m-d H:i:s.u')];
         }
 

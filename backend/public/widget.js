@@ -816,7 +816,7 @@
             q.addEventListener('click', function () {
                 item.classList.toggle('open');
                 // Expanding counts as reading it; collapsing does not.
-                if (item.classList.contains('open') && viewedFaqIds.indexOf(faq.id) === -1) viewedFaqIds.push(faq.id);
+                if (item.classList.contains('open') && viewedFaqIds.indexOf(faq.id) === -1 && viewedFaqIds.length < 50) viewedFaqIds.push(faq.id);
             });
 
             item.append(q, a);

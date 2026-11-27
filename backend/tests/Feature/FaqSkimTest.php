@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\WebhookEvent;
+use App\Events\ConversationUpdated;
 use App\Models\Agent;
+use App\Models\Webhook;
 use App\Models\Conversation;
 use App\Models\Faq;
 use App\Models\FaqGroup;
@@ -12,6 +15,7 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -83,13 +87,37 @@ class FaqSkimTest extends TestCase
         $this->assertSame('https://example.com/pricing', $meta['page']);
     }
 
-    public function test_twenty_search_terms_are_kept_and_twenty_one_rejected(): void
+    public function test_search_terms_beyond_twenty_are_truncated_not_rejected(): void
     {
         $terms = array_map(fn ($i) => "term $i", range(1, 20));
         $uuid = $this->start(['faq_searches' => $terms])->assertCreated()->json('data.uuid');
 
         $this->assertCount(20, Conversation::where('uuid', $uuid)->first()->meta['faq_searches']);
-        $this->start(['faq_searches' => [...$terms, 'term 21']])->assertUnprocessable();
+        $uuid = $this->start(['faq_searches' => [...$terms, 'term 21', 'term 22']])
+            ->assertCreated()->json('data.uuid');
+        $this->assertSame($terms, Conversation::where('uuid', $uuid)->first()->meta['faq_searches']);
+    }
+
+    public function test_sixty_viewed_ids_start_the_chat_and_store_fifty(): void
+    {
+        $ids = Faq::factory()->count(60)->create()->pluck('id')->all();
+
+        $uuid = $this->start(['viewed_faq_ids' => $ids])->assertCreated()->json('data.uuid');
+
+        $this->assertSame(array_slice($ids, 0, 50), $this->viewedIds($uuid));
+    }
+
+    public function test_client_supplied_meta_faq_searches_is_replaced_by_the_cleaned_list(): void
+    {
+        $uuid = $this->start([
+            'meta' => ['page' => 'p', 'faq_searches' => ['<raw>', 'x']],
+            'faq_searches' => [' real '],
+        ])->assertCreated()->json('data.uuid');
+
+        $this->assertSame(['real'], Conversation::where('uuid', $uuid)->first()->meta['faq_searches']);
+
+        $uuid = $this->start(['meta' => ['faq_searches' => ['<raw>']]])->assertCreated()->json('data.uuid');
+        $this->assertArrayNotHasKey('faq_searches', Conversation::where('uuid', $uuid)->first()->meta ?? []);
     }
 
     public function test_faq_searches_do_not_create_faq_queries(): void
@@ -140,5 +168,49 @@ class FaqSkimTest extends TestCase
                 ['id' => $a->id, 'question' => $a->question],
             ])
             ->assertJsonPath('data.faq_searches', ['refund']);
+    }
+
+    private function agentWithConversation(): array
+    {
+        $faq = Faq::factory()->create();
+        $uuid = $this->start(['viewed_faq_ids' => [$faq->id], 'faq_searches' => ['refund']])
+            ->assertCreated()->json('data.uuid');
+        $user = User::factory()->for(Role::where('name', 'admin')->firstOrFail())->create();
+        Agent::factory()->for($user)->create();
+
+        return [$user, Conversation::where('uuid', $uuid)->firstOrFail()];
+    }
+
+    public function test_agent_close_webhook_payload_has_no_visitor_faq_activity(): void
+    {
+        Http::fake(['sink.test/*' => Http::response(['ok' => true])]);
+        Webhook::factory()->create(['url' => 'https://sink.test/hook', 'events' => [WebhookEvent::ConversationClosed->value]]);
+        [$user, $conversation] = $this->agentWithConversation();
+        Sanctum::actingAs($user);
+
+        $this->postJson("/api/v1/agent/conversations/{$conversation->uuid}/close")->assertOk();
+
+        $sent = 0;
+        Http::assertSent(function ($request) use (&$sent) {
+            $sent++;
+            $body = $request->body();
+            $this->assertStringNotContainsString('faq_searches', $body);
+            $this->assertStringNotContainsString('viewed_faqs', $body);
+
+            return true;
+        });
+        $this->assertGreaterThan(0, $sent);
+    }
+
+    public function test_broadcast_payload_built_during_an_agent_request_has_no_visitor_faq_activity(): void
+    {
+        [$user, $conversation] = $this->agentWithConversation();
+        Sanctum::actingAs($user);
+
+        $payload = (new ConversationUpdated($conversation))->broadcastWith();
+
+        $this->assertArrayNotHasKey('viewed_faqs', $payload['conversation']);
+        $this->assertArrayNotHasKey('faq_searches', $payload['conversation']);
+        $this->assertArrayNotHasKey('faq_searches', $payload['conversation']['meta'] ?? []);
     }
 }

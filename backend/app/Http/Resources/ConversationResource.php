@@ -64,8 +64,9 @@ class ConversationResource extends JsonResource
             // Handling audit trail — agent-facing only; the relation is loaded
             // exclusively by the agent conversation endpoint, never the public one.
             // What the visitor read/searched on the FAQ screen before chatting —
-            // agent-facing only, so the public routes never get them.
-            ...($request->user() !== null ? [
+            // only when the agent single-conversation view opts in, so public
+            // routes, webhook payloads and broadcasts never carry them.
+            ...($request->attributes->get('agent_conversation_view') ? [
                 'viewed_faqs' => $this->whenLoaded('viewedFaqs', fn () => $this->viewedFaqs
                     ->map(fn ($faq) => ['id' => $faq->id, 'question' => $faq->question])->values()),
                 'faq_searches' => $this->meta['faq_searches'] ?? [],

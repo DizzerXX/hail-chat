@@ -31,9 +31,9 @@ class StartConversationRequest extends FormRequest
             'language' => ['nullable', 'string', Rule::in(config('tdechat.languages'))],
             'meta' => ['nullable', 'array'],
             // What the visitor read / searched on the widget's FAQ screen first.
-            'viewed_faq_ids' => ['nullable', 'array', 'max:50'],
+            'viewed_faq_ids' => ['nullable', 'array'],
             'viewed_faq_ids.*' => ['integer'],
-            'faq_searches' => ['nullable', 'array', 'max:20'],
+            'faq_searches' => ['nullable', 'array'],
             'faq_searches.*' => ['nullable', 'string', 'max:200'],
             // Custom field answers, keyed by field key.
             'fields' => ['nullable', 'array'],
