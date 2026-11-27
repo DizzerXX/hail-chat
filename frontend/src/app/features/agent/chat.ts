@@ -12,12 +12,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AdminApiService } from '../admin/admin-api.service';
@@ -29,13 +31,13 @@ import {
   Conversation,
   ConversationEvent,
   Message,
-  PublicFaq,
 } from '../../core/api-types';
 import { AppConfigService } from '../../core/app-config.service';
 import { AuthService } from '../../core/auth.service';
 import { EchoService } from '../../core/echo.service';
 import { NotificationService } from '../../core/notification.service';
 import { AgentApiService } from './agent-api.service';
+import { KbTab } from './kb-tab';
 import { RerouteDialog, RerouteTarget } from './reroute-dialog';
 
 @Component({
@@ -43,12 +45,15 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
   imports: [
     DatePipe,
     FormsModule,
+    KbTab,
+    MatBadgeModule,
     MatButtonModule,
     MatDialogModule,
     MatIconModule,
     MatMenuModule,
     MatProgressBarModule,
     MatSnackBarModule,
+    MatTabsModule,
     MatTooltipModule,
     RouterLink,
   ],
@@ -218,26 +223,6 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
           <footer [class.note-mode]="noteMode()">
             <button
               matIconButton
-              [matMenuTriggerFor]="quickReplies"
-              (click)="loadFaqs(conversation)"
-              matTooltip="FAQ quick replies"
-              aria-label="FAQ quick replies"
-              [disabled]="!canSend()"
-            >
-              <mat-icon>quickreply</mat-icon>
-            </button>
-            <mat-menu #quickReplies="matMenu" class="quick-replies">
-              @for (faq of faqs(); track faq.id) {
-                <button mat-menu-item (click)="useFaq(faq)">
-                  <span class="faq-question">{{ faq.question }}</span>
-                </button>
-              } @empty {
-                <button mat-menu-item disabled>No FAQ entries for this language</button>
-              }
-            </mat-menu>
-
-            <button
-              matIconButton
               [matMenuTriggerFor]="cannedMenu"
               (click)="loadCanned()"
               matTooltip="Canned responses"
@@ -325,6 +310,13 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
         </section>
 
         <aside class="details">
+          <mat-tab-group
+            [selectedIndex]="tabIndex()"
+            (selectedIndexChange)="tabIndex.set($event)"
+            [disablePagination]="true"
+          >
+            <mat-tab label="Details">
+              <div class="tab-pad">
           <h3>Details</h3>
 
           <div class="timer" [class.ended]="!isOpen()">
@@ -447,6 +439,24 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
               Delete conversation
             </button>
           }
+              </div>
+            </mat-tab>
+            @if (auth.hasPermission('faqs.view')) {
+              <mat-tab>
+                <ng-template mat-tab-label>
+                  <span [matBadge]="kbHint()" [matBadgeHidden]="kbHint() === 0" matBadgeOverlap="false">KBase</span>
+                </ng-template>
+                <div class="tab-pad">
+                  <app-kb-tab
+                    [conversation]="conversation"
+                    [canInsert]="isOpen()"
+                    [active]="tabIndex() === 1"
+                    (insert)="insertAnswer($event)"
+                  />
+                </div>
+              </mat-tab>
+            }
+          </mat-tab-group>
         </aside>
       </div>
     }
@@ -950,7 +960,6 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
       background: var(--tde-panel);
       border-radius: 14px;
       box-shadow: 0 1px 3px rgba(24, 39, 75, 0.06);
-      padding: 20px;
       overflow-y: auto;
 
       h3 {
@@ -958,6 +967,9 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
         font-size: 15px;
         font-weight: 600;
       }
+    }
+    .tab-pad {
+      padding: 16px 20px 20px;
     }
     .timer {
       display: flex;
@@ -1128,7 +1140,9 @@ export class Chat implements OnInit, OnDestroy {
   protected readonly conversation = signal<Conversation | null>(null);
   protected readonly messages = signal<Message[]>([]);
   protected readonly visitorTyping = signal(false);
-  protected readonly faqs = signal<PublicFaq[]>([]);
+  protected readonly tabIndex = signal(0);
+  private readonly kbTab = viewChild(KbTab);
+  protected readonly kbHint = computed(() => this.kbTab()?.hint() ?? 0);
   protected readonly cannedResponses = signal<CannedResponse[]>([]);
   protected readonly noteMode = signal(false);
   protected readonly history = signal<ContactHistory | null>(null);
@@ -1444,7 +1458,7 @@ export class Chat implements OnInit, OnDestroy {
     this.uuid = uuid;
     this.conversation.set(null);
     this.messages.set([]);
-    this.faqs.set([]);
+    this.tabIndex.set(0);
     this.cannedResponses.set([]);
     this.history.set(null);
     this.noteMode.set(false);
@@ -1823,19 +1837,8 @@ export class Chat implements OnInit, OnDestroy {
     this.typingTimer = setTimeout(() => this.stopTyping(), 3000);
   }
 
-  protected async loadFaqs(conversation: Conversation): Promise<void> {
-    if (conversation.inbox === undefined) {
-      return;
-    }
-
-    const response = await firstValueFrom(
-      this.api.publicFaqs(conversation.inbox.slug, conversation.language),
-    );
-    this.faqs.set(response.data);
-  }
-
-  protected useFaq(faq: PublicFaq): void {
-    this.draft = this.draft === '' ? faq.answer : `${this.draft}\n${faq.answer}`;
+  protected insertAnswer(answer: string): void {
+    this.draft = this.draft === '' ? answer : `${this.draft}\n${answer}`;
   }
 
   protected translationsOf(message: Message): { lang: string; text: string }[] {
