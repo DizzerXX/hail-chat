@@ -39,6 +39,7 @@
             inbox: ds.inbox || '',
             language: LANGS.indexOf(ds.language) !== -1 ? ds.language : 'ms',
             mode: ds.mode === 'launcher' ? 'launcher' : 'inline',
+            position: ds.position === 'left' ? 'left' : 'right',
             target: ds.target || '[data-tdechat-kb]',
             chatUrl: httpUrl(ds.chatUrl),
             accent: safeColour(ds.accent),
@@ -79,8 +80,10 @@
     background:var(--tdkb-accent);box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}
   .tdkb-panel{background:#f7f7f5;border-radius:14px;padding:18px;display:flex;flex-direction:column;overflow-y:auto}
   .tdkb-inline{border:1px solid #e1e0d9;max-width:720px}
-  .tdkb-launcher-panel{display:none;position:absolute;right:0;bottom:68px;width:360px;max-width:calc(100vw - 40px);
+  .tdkb-launcher-panel{display:none;position:absolute;bottom:68px;width:360px;max-width:calc(100vw - 40px);
     height:520px;max-height:calc(100vh - 120px);box-shadow:0 12px 40px rgba(0,0,0,.28)}
+  .tdkb-side-right{right:0}
+  .tdkb-side-left{left:0}
   .tdkb-launcher-panel.open{display:flex}
   .tdkb-title{font-size:22px;font-weight:800;margin:0 0 14px;line-height:1.15}
   .tdkb-tabs{display:flex;gap:6px;margin:0 0 14px}
@@ -163,7 +166,7 @@
                 host = target;
             } else {
                 host = document.createElement('div');
-                host.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000';
+                layoutHost();
                 document.body.appendChild(host);
             }
             const root = host.attachShadow({ mode: 'open' });
@@ -173,7 +176,7 @@
             const wrap = element('div', 'tdkb-root');
             if (config.accent) wrap.style.setProperty('--tdkb-accent', config.accent);
 
-            const panel = element('div', 'tdkb-panel ' + (config.mode === 'inline' ? 'tdkb-inline' : 'tdkb-launcher-panel'));
+            const panel = element('div', 'tdkb-panel ' + (config.mode === 'inline' ? 'tdkb-inline' : 'tdkb-launcher-panel tdkb-side-' + config.position));
             refs.panel = panel;
             refs.title = element('h2', 'tdkb-title');
             refs.tabs = element('div', 'tdkb-tabs');
@@ -223,6 +226,7 @@
 
             applyCopy();
             updateHelp();
+            window.addEventListener('load', layoutHost); // widget.js may finish loading later
             window.addEventListener('hashchange', function () {
                 applyHash().catch(function (e) {
                     warn('failed: ' + (e && e.message ? e.message : e));
@@ -250,6 +254,15 @@
             if (show) updateHelp();
         }
 
+        // Launcher mode: fixed to the chosen side. The chat bubble (widget.js)
+        // sits bottom-right at 20px and is 56px tall, so when it is present the
+        // launcher stacks directly above it; the panel is anchored to the launcher.
+        function layoutHost() {
+            if (config.mode !== 'launcher' || !host) return;
+            const bottom = config.position === 'right' && chatWidgetPresent() ? 88 : 20;
+            host.style.cssText = 'position:fixed;' + config.position + ':20px;bottom:' + bottom + 'px;z-index:2147483000';
+        }
+
         // ---------- help button ----------
         function chatWidgetPresent() {
             return !!(window.TDEChat && typeof window.TDEChat.open === 'function');
@@ -258,6 +271,7 @@
         // Shown only when there is somewhere to go. Re-checked on render and on
         // panel open because widget.js may load after kb.js.
         function updateHelp() {
+            layoutHost();
             refs.help.hidden = !(chatWidgetPresent() || config.chatUrl);
         }
 

@@ -502,5 +502,46 @@ for (const [label, opts] of [
   check(u.panel.classes.has('open'), 'unknown slug leaves the panel as it was');
 }
 
+// ---------- scenario 12: launcher position and stacking ----------
+{
+  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
+  const env = makeEnv({ attrs: { mode: 'launcher', position: 'left' }, inline: false, tdechat: { open() {} } });
+  env.run();
+  await settle();
+  const host = env.body.children[0];
+  check(/left:\s*20px/.test(host.style.cssText) && !/right:/.test(host.style.cssText), 'data-position=left puts the launcher on the left');
+  check(bottomOf(host) === 20, 'left side needs no stacking even with the chat widget present');
+  check(ui(host.shadowRoot).panel.classes.has('tdkb-side-left'), 'the panel follows the launcher side');
+}
+{
+  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
+  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false, tdechat: { open() {} } });
+  env.run();
+  await settle();
+  const host = env.body.children[0];
+  check(/right:\s*20px/.test(host.style.cssText) && bottomOf(host) >= 20 + 56, 'TDEChat present at init: launcher sits above the 56px chat bubble');
+}
+{
+  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
+  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
+  env.run();
+  await settle();
+  const host = env.body.children[0];
+  check(bottomOf(host) === 20, 'without the chat widget the launcher stays at the corner');
+  env.sandbox.window.TDEChat = { open() {} };
+  await env.windowNode.fire('load');
+  check(bottomOf(host) >= 20 + 56, 'TDEChat appearing later is picked up on window load');
+}
+{
+  const bottomOf = (host) => Number((/bottom:\s*(\d+)px/.exec(host.style.cssText) || [])[1]);
+  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
+  env.run();
+  await settle();
+  const host = env.body.children[0];
+  env.sandbox.window.TDEChat = { open() {} };
+  await ui(host.shadowRoot).launcher.fire('click');
+  check(bottomOf(host) >= 20 + 56, 'opening the panel re-applies the offset');
+}
+
 console.log(failures === 0 ? '\nKB SMOKE: ALL PASS' : `\nKB SMOKE: ${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);
