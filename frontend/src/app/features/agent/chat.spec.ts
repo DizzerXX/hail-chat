@@ -55,15 +55,30 @@ describe('Chat right panel tabs', () => {
     const fixture: ComponentFixture<Chat> = TestBed.createComponent(Chat);
     fixture.detectChanges();
 
+    let suggestionCalls = 0;
+    let listCalls = 0;
+    const flushKb = (): void => {
+      http.match((r) => r.url.endsWith('/faq-suggestions')).forEach((r) => {
+        suggestionCalls++;
+        r.flush({ data: [{ id: 9, language: 'en', question: 'S', answer: 'A', slug: 's', category: null }] });
+      });
+      http.match((r) => r.url.endsWith('/agent/faqs')).forEach((r) => {
+        listCalls++;
+        r.flush({ data: [] });
+      });
+    };
     const load = async (uuid: string): Promise<void> => {
       await TestBed.inject(ApplicationRef).whenStable();
       http.expectOne((r) => r.url.endsWith(`/agent/conversations/${uuid}`)).flush({ data: conversation(uuid) });
       await TestBed.inject(ApplicationRef).whenStable();
       http.match((r) => r.url.endsWith('/history')).forEach((r) => r.flush({ data: null }));
-      http.match((r) => r.url.endsWith('/faq-suggestions')).forEach((r) => r.flush({ data: [] }));
-      http.match((r) => r.url.endsWith('/agent/faqs')).forEach((r) => r.flush({ data: [] }));
+      flushKb();
       fixture.detectChanges();
       await TestBed.inject(ApplicationRef).whenStable();
+      flushKb();
+      fixture.detectChanges();
+      await TestBed.inject(ApplicationRef).whenStable();
+      fixture.detectChanges();
     };
     const selected = (): string =>
       (fixture.nativeElement as HTMLElement)
@@ -73,17 +88,48 @@ describe('Chat right panel tabs', () => {
       ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.mat-mdc-tab'),
     ];
 
+    const open = async (index: number): Promise<void> => {
+      tabs()[index].click();
+      fixture.detectChanges();
+      await TestBed.inject(ApplicationRef).whenStable();
+      flushKb();
+      fixture.detectChanges();
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      fixture.detectChanges();
+      flushKb();
+    };
+    // Material keeps the tab body's DOM detached until its animation ends (which
+    // never happens in jsdom), so reach the KbTab through the component itself.
+    interface Kb {
+      term: () => string;
+      onInput: (value: string) => void;
+    }
+    const kbInstance = (): Kb =>
+      (fixture.componentInstance as unknown as { kbTab: () => Kb }).kbTab();
+
     await load('a');
-    expect(tabs().map((t) => t.textContent?.trim())).toEqual(['Details', 'KBase1']);
+    expect(tabs().map((t) => t.textContent?.trim())).toEqual(['Details', 'KBase2']);
     expect(selected()).toBe('Details');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Duration');
+    expect(listCalls).toBe(0);
+    expect(suggestionCalls).toBe(1);
 
-    tabs()[1].click();
-    fixture.detectChanges();
-    await TestBed.inject(ApplicationRef).whenStable();
-    http.match((r) => r.url.endsWith('/agent/faqs')).forEach((r) => r.flush({ data: [] }));
-    fixture.detectChanges();
-    expect(selected()).toBe('KBase1');
+    await open(1);
+    expect(selected()).toBe('KBase2');
+    expect(listCalls).toBe(1);
+    const kb = kbInstance();
+    kb.onInput('kept');
+
+    await open(0);
+    expect(selected()).toBe('Details');
+    expect(tabs()[1].textContent?.trim()).toBe('KBase2');
+    await open(1);
+    expect(tabs()[1].textContent?.trim()).toBe('KBase2');
+    expect(kbInstance()).toBe(kb);
+    expect(kb.term()).toBe('kept');
+    expect(suggestionCalls).toBe(1);
+    expect(listCalls).toBe(1);
 
     params.next(convertToParamMap({ uuid: 'b' }));
     await load('b');

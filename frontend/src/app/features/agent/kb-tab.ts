@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Conversation, PublicFaq } from '../../core/api-types';
@@ -209,6 +210,7 @@ import { AgentApiService } from './agent-api.service';
 export class KbTab {
   private readonly api = inject(AgentApiService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly conversation = input.required<Conversation>();
   readonly canInsert = input.required<boolean>();
@@ -239,6 +241,7 @@ export class KbTab {
   private debounce: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.clearDebounce());
     effect(() => {
       const uuid = this.conversation().uuid;
       const active = this.active();
@@ -314,7 +317,10 @@ export class KbTab {
 
   private loadSuggestions(uuid: string): void {
     // Suggestions are a hint: a failure (e.g. no faqs.view) just leaves the section out.
-    this.api.kbSuggestions(uuid).subscribe({
+    this.api
+      .kbSuggestions(uuid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (response) => {
         if (this.seenUuid === uuid) {
           this.suggestions.set(response.data);
@@ -337,6 +343,7 @@ export class KbTab {
         search,
         categoryId: categoryId ?? undefined,
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
           if (sequence !== this.sequence) {

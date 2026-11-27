@@ -314,6 +314,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
             [selectedIndex]="tabIndex()"
             (selectedIndexChange)="tabIndex.set($event)"
             [disablePagination]="true"
+            [preserveContent]="true"
           >
             <mat-tab label="Details">
               <div class="tab-pad">

@@ -163,4 +163,19 @@ describe('KbTab', () => {
     expect(fixture.componentInstance.hint()).toBe(4);
     expect(el(fixture).textContent).toContain('do not have access');
   });
+
+  it('destroy clears a pending debounce so no search request is sent', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/faq-suggestions')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/agent/faqs')).flush({ data: [] });
+    await settle(fixture);
+
+    vi.useFakeTimers();
+    const input = el(fixture).querySelector('input') as HTMLInputElement;
+    input.value = 'late';
+    input.dispatchEvent(new Event('input'));
+    fixture.destroy();
+    vi.advanceTimersByTime(1000);
+    http.expectNone((r) => r.url.endsWith('/agent/faqs'));
+  });
 });
