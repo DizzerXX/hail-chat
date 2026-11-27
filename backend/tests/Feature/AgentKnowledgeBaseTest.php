@@ -7,6 +7,7 @@ use App\Models\Agent;
 use App\Models\Conversation;
 use App\Models\Faq;
 use App\Models\FaqCategory;
+use App\Models\FaqDocument;
 use App\Models\FaqGroup;
 use App\Models\FaqQuery;
 use App\Models\Inbox;
@@ -226,6 +227,46 @@ class AgentKnowledgeBaseTest extends TestCase
         $this->assertSame(0, FaqQuery::count());
         $this->assertSame(0, $two->fresh()->usage_count);
         $this->assertSame(0, $draft->fresh()->usage_count);
+    }
+
+    private function withDocument(Faq $faq): FaqDocument
+    {
+        return FaqGroup::where('translation_group', $faq->translation_group)->firstOrFail()->documents()->create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'version' => 1,
+            'disk' => 'local',
+            'path' => 'faq-documents/x/guide.pdf',
+            'name' => 'guide.pdf',
+            'mime_type' => 'application/pdf',
+            'size' => 1234,
+        ]);
+    }
+
+    public function test_faq_list_includes_the_current_document(): void
+    {
+        $faq = Faq::factory()->create();
+        $doc = $this->withDocument($faq);
+        $me = $this->makeAgent();
+        $conversation = $this->conversationFor($me);
+        Sanctum::actingAs($me->user);
+
+        $this->getJson("/api/v1/agent/conversations/{$conversation->uuid}/faqs")
+            ->assertOk()
+            ->assertJsonPath('data.0.document', ['uuid' => $doc->uuid, 'name' => 'guide.pdf', 'size' => 1234]);
+    }
+
+    public function test_suggestions_include_the_current_document(): void
+    {
+        $me = $this->makeAgent();
+        $conversation = Conversation::factory()->active()->create(['assigned_agent_id' => $me->id, 'language' => 'ms']);
+        Message::factory()->for($conversation)->create(['body' => 'saya mahu refund']);
+        $faq = Faq::factory()->create(['keywords' => ['refund']]);
+        $doc = $this->withDocument($faq);
+        Sanctum::actingAs($me->user);
+
+        $this->getJson("/api/v1/agent/conversations/{$conversation->uuid}/faq-suggestions")
+            ->assertOk()
+            ->assertJsonPath('data.0.document', ['uuid' => $doc->uuid, 'name' => 'guide.pdf', 'size' => 1234]);
     }
 
     public function test_suggestions_empty_without_visitor_message(): void

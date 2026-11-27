@@ -41,11 +41,13 @@ class FaqDocumentController extends Controller
         $file = $request->file('file');
         $uuid = (string) Str::uuid();
         // The extension comes from the content, never from the client's filename.
-        $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension());
+        $extension = strtolower($file->guessExtension());
         $disk = config('attachments.disk');
         $path = "faq-documents/{$group->translation_group}/{$uuid}.{$extension}";
 
-        Storage::disk($disk)->putFileAs(dirname($path), $file, basename($path));
+        $stored = Storage::disk($disk)->putFileAs(dirname($path), $file, basename($path));
+
+        abort_if($stored === false, 500, 'Could not store the file.');
 
         try {
             $document = DB::transaction(function () use ($group, $uuid, $disk, $path, $file, $request) {

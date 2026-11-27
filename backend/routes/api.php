@@ -38,7 +38,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:chat-start');
         Route::get('/inboxes/{inbox:slug}/faqs', [PublicFaqController::class, 'index']);
         Route::get('/faq-documents/{faqDocument:uuid}', [PublicFaqDocumentController::class, 'show'])
-            ->whereUuid('faqDocument');
+            ->whereUuid('faqDocument')
+            ->middleware('throttle:faq-download');
         Route::get('/app-config', [PublicAppConfigController::class, 'show']);
         Route::get('/conversations/{conversation}', [PublicConversationController::class, 'show']);
         Route::post('/conversations/{conversation}/messages', [PublicConversationController::class, 'message']);

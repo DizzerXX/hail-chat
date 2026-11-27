@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Faq;
 use App\Models\FaqDocument;
 use App\Services\Webhooks\WebhookDispatcher;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -16,7 +18,7 @@ class FaqDocumentController extends Controller
      * Download the current document of an approved FAQ. Older versions and
      * documents of groups with no approved row are 404 like any unknown uuid.
      */
-    public function show(FaqDocument $faqDocument, WebhookDispatcher $webhooks): StreamedResponse
+    public function show(Request $request, FaqDocument $faqDocument, WebhookDispatcher $webhooks): StreamedResponse
     {
         $group = $faqDocument->group()->with('inbox')->firstOrFail();
 
@@ -30,12 +32,19 @@ class FaqDocumentController extends Controller
 
         abort_unless($disk->exists($faqDocument->path), 404);
 
-        $webhooks->dispatch(WebhookEvent::FaqDocumentDownloaded, [
-            'document' => $faqDocument->uuid,
-            'version' => $faqDocument->version,
-            'faq_group' => $group->slug,
-            'name' => $faqDocument->name,
-        ], $group->inbox);
+        // The file is served every time; the webhook fires once per IP and
+        // document per 10 minutes, and never for HEAD probes.
+        if (
+            ! $request->isMethod('HEAD')
+            && Cache::add('faqdl:'.sha1((string) $request->ip()).":{$faqDocument->uuid}", 1, 600)
+        ) {
+            $webhooks->dispatch(WebhookEvent::FaqDocumentDownloaded, [
+                'document' => $faqDocument->uuid,
+                'version' => $faqDocument->version,
+                'faq_group' => $group->slug,
+                'name' => $faqDocument->name,
+            ], $group->inbox);
+        }
 
         return $disk->response($faqDocument->path, $this->headerName($faqDocument->name), [
             'Content-Type' => $faqDocument->mime_type,

@@ -16,6 +16,7 @@ use App\Models\WebhookDelivery;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -86,6 +87,26 @@ class FaqDocumentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.version', 2)
             ->assertJsonPath('data.1.version', 1);
+    }
+
+    public function test_failed_storage_write_returns_500_and_creates_no_row(): void
+    {
+        $this->admin();
+        $group = $this->group();
+        // The target directory exists but is read-only, so the file write fails.
+        Storage::disk('local')->makeDirectory("faq-documents/{$group->translation_group}");
+        $root = Storage::disk('local')->path("faq-documents/{$group->translation_group}");
+        chmod($root, 0555);
+
+        try {
+            $this->upload($group)
+                ->assertStatus(500)
+                ->assertJsonPath('message', 'Could not store the file.');
+        } finally {
+            chmod($root, 0755);
+        }
+
+        $this->assertDatabaseCount('faq_documents', 0);
     }
 
     public function test_infected_upload_rejected(): void
@@ -235,6 +256,58 @@ class FaqDocumentTest extends TestCase
             'faq_group' => $group->slug,
             'name' => 'guide.pdf',
         ], $delivery->payload['data']);
+    }
+
+    private function downloadable(): FaqDocument
+    {
+        Http::fake(['sink.test/*' => Http::response(['ok' => true])]);
+        Webhook::factory()->create([
+            'url' => 'https://sink.test/hooks',
+            'events' => [WebhookEvent::FaqDocumentDownloaded->value],
+        ]);
+        $this->admin();
+        $this->upload($this->group(), 'guide.pdf');
+
+        return FaqDocument::sole();
+    }
+
+    public function test_head_serves_headers_and_sends_no_webhook(): void
+    {
+        $doc = $this->downloadable();
+
+        $response = $this->call('HEAD', "/api/v1/public/faq-documents/{$doc->uuid}")->assertOk();
+
+        $this->assertStringStartsWith('attachment', (string) $response->headers->get('Content-Disposition'));
+        $this->assertDatabaseCount('webhook_deliveries', 0);
+    }
+
+    public function test_repeat_downloads_from_one_ip_send_one_webhook(): void
+    {
+        Cache::flush();
+        $doc = $this->downloadable();
+
+        $this->get("/api/v1/public/faq-documents/{$doc->uuid}")->assertOk();
+        $this->get("/api/v1/public/faq-documents/{$doc->uuid}")->assertOk();
+
+        $this->assertDatabaseCount('webhook_deliveries', 1);
+
+        // A different client still counts.
+        $this->call('GET', "/api/v1/public/faq-documents/{$doc->uuid}", [], [], [], ['REMOTE_ADDR' => '203.0.113.9'])->assertOk();
+        $this->assertDatabaseCount('webhook_deliveries', 2);
+    }
+
+    public function test_download_route_is_throttled_per_ip(): void
+    {
+        Cache::flush();
+        $this->admin();
+        $this->upload($this->group(), 'guide.pdf');
+        $doc = FaqDocument::sole();
+
+        foreach (range(1, 30) as $i) {
+            $this->get("/api/v1/public/faq-documents/{$doc->uuid}")->assertOk();
+        }
+
+        $this->get("/api/v1/public/faq-documents/{$doc->uuid}")->assertStatus(429);
     }
 
     public function test_failed_download_does_not_fire_webhook(): void
