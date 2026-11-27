@@ -148,4 +148,25 @@ class PublicFaqTest extends TestCase
     {
         return "/api/v1/public/inboxes/{$this->inbox->slug}/faqs{$query}";
     }
+
+    public function test_equal_position_categories_stay_grouped_and_questions_sort_case_insensitively(): void
+    {
+        Faq::query()->delete();
+
+        $a = FaqCategory::factory()->create(['position' => 1]);
+        $b = FaqCategory::factory()->create(['position' => 1]);
+        $rows = [
+            ['Dog', $a], ['Cat', $b], ['Bee', $a], ['Ant', $b],
+        ];
+        foreach ($rows as [$q, $cat]) {
+            $faq = Faq::factory()->create(['question' => $q]);
+            FaqGroup::where('translation_group', $faq->translation_group)->update(['category_id' => $cat->id]);
+        }
+        $apple = Faq::factory()->create(['question' => 'apple']);
+        $banana = Faq::factory()->create(['question' => 'Banana']);
+
+        $questions = array_column($this->getJson($this->url())->assertOk()->json('data'), 'question');
+
+        $this->assertSame(['Bee', 'Dog', 'Ant', 'Cat', 'apple', 'Banana'], $questions);
+    }
 }

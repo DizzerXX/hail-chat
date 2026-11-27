@@ -49,7 +49,9 @@ class FaqGroup extends Model
     /** A slug from the question, suffixed -2, -3... until no other group has it. */
     public static function uniqueSlug(string $question, ?int $ignoreId = null): string
     {
-        $base = Str::slug(Str::limit($question, 100, '')) ?: 'faq';
+        // Slug first: transliteration can expand ('@' becomes 'at'). Cap the base
+        // below the column width so a -N suffix still fits in varchar(120).
+        $base = rtrim(Str::limit(Str::slug($question), 110, ''), '-') ?: 'faq';
         $slug = $base;
         $n = 1;
 

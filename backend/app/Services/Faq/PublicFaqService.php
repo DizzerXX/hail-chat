@@ -12,21 +12,22 @@ class PublicFaqService
      * Approved FAQs visible to the inbox, in the given language; unknown or
      * missing languages fall back to the configured default. A group whose
      * row in that language is not approved is simply absent. Ordered by
-     * category position (uncategorised last), then question.
+     * category position then id (uncategorised last), then question
+     * case-insensitively.
      *
      * @return Collection<int, Faq>
      */
     public function list(Inbox $inbox, ?string $language = null): Collection
     {
         return Faq::query()
-            ->approved()
+            ->visibleTo($inbox)
             ->language($this->normalizeLanguage($language))
-            ->whereHas('group', fn ($q) => $q->forInbox($inbox))
             ->with('group.category')
             ->get()
             ->sortBy([
                 fn (Faq $a, Faq $b) => ($a->group?->category?->position ?? PHP_INT_MAX) <=> ($b->group?->category?->position ?? PHP_INT_MAX),
-                ['question', 'asc'],
+                fn (Faq $a, Faq $b) => ($a->group?->category?->id ?? PHP_INT_MAX) <=> ($b->group?->category?->id ?? PHP_INT_MAX),
+                fn (Faq $a, Faq $b) => strcasecmp($a->question, $b->question),
             ])
             ->values();
     }

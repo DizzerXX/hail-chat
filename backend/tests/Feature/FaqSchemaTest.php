@@ -83,4 +83,31 @@ class FaqSchemaTest extends TestCase
         $this->assertSame('Billing', $category->name('en'));
         $this->assertSame(1, DB::table('faq_categories')->count());
     }
+
+    public function test_slug_stays_within_column_when_transliteration_expands(): void
+    {
+        $question = str_repeat('@', 100);
+
+        $first = Faq::factory()->create(['question' => $question]);
+        $second = Faq::factory()->create(['question' => $question]);
+
+        $slugs = [$first->group->slug, $second->group->slug];
+
+        foreach ($slugs as $slug) {
+            $this->assertLessThanOrEqual(120, strlen($slug));
+            $this->assertDoesNotMatchRegularExpression('/-$/', $slug);
+        }
+        $this->assertCount(2, array_unique($slugs));
+    }
+
+    public function test_existing_group_does_not_compute_a_slug(): void
+    {
+        $en = Faq::factory()->english()->create();
+        $before = FaqGroup::count();
+
+        Faq::factory()->inGroup($en->translation_group)->create();
+
+        $this->assertSame($before, FaqGroup::count());
+        $this->assertSame(1, FaqGroup::where('translation_group', $en->translation_group)->count());
+    }
 }

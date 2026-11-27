@@ -30,9 +30,10 @@ class Faq extends Model
         static::creating(function (Faq $faq) {
             $faq->translation_group ??= (string) Str::uuid();
 
+            // The values closure only runs when the group row is missing.
             FaqGroup::firstOrCreate(
                 ['translation_group' => $faq->translation_group],
-                ['slug' => FaqGroup::uniqueSlug($faq->question)],
+                fn () => ['slug' => FaqGroup::uniqueSlug($faq->question)],
             );
         });
     }
@@ -54,6 +55,15 @@ class Faq extends Model
     public function scopeApproved(Builder $query): Builder
     {
         return $query->where('status', FaqStatus::Approved->value);
+    }
+
+    /** Approved FAQs visible to the inbox; with no inbox, only unscoped groups. */
+    public function scopeVisibleTo(Builder $query, ?Inbox $inbox): Builder
+    {
+        return $query->approved()->whereHas(
+            'group',
+            fn ($q) => $inbox ? $q->forInbox($inbox) : $q->whereNull('inbox_id'),
+        );
     }
 
     public function group(): BelongsTo

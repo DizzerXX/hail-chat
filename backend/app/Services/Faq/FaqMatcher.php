@@ -68,9 +68,8 @@ class FaqMatcher
         }
 
         return Faq::query()
-            ->approved()
+            ->visibleTo($inbox)
             ->language($language)
-            ->whereHas('group', fn ($q) => $inbox ? $q->forInbox($inbox) : $q->whereNull('inbox_id'))
             ->get()
             ->map(fn (Faq $faq) => ['faq' => $faq, 'score' => $this->score($faq, $tokens)])
             ->filter(fn (array $candidate) => $candidate['score'] > 0)
