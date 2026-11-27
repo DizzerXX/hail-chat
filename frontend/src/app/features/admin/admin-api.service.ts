@@ -12,6 +12,7 @@ import {
   ChatSettings,
   FaqCategory,
   FaqGroup,
+  FaqInbox,
   FaqStatus,
   FaqTranslation,
   LicenseInfo,
@@ -158,6 +159,10 @@ export class AdminApiService {
     }
 
     return this.http.get<{ data: FaqGroup[] }>(`${api}/faqs`, { params });
+  }
+
+  faqInboxes(): Observable<{ data: FaqInbox[] }> {
+    return this.http.get<{ data: FaqInbox[] }>(`${api}/faqs/inboxes`);
   }
 
   faqCategories(): Observable<{ data: FaqCategory[] }> {

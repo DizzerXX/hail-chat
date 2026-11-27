@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FaqGroupRequest;
 use App\Models\Faq;
 use App\Models\FaqGroup;
+use App\Models\Inbox;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -43,7 +44,9 @@ class FaqGroupController extends Controller
             ->when($validated['inbox_id'] ?? null, function ($query, int $inbox) {
                 $query->whereIn('translation_group', FaqGroup::where('inbox_id', $inbox)->select('translation_group'));
             })
-            ->orderByDesc('updated_at')
+            // Order by the same value the payload reports: the later of the
+            // faq's and its group's updated_at, so group-only edits count.
+            ->orderByRaw('GREATEST(faqs.updated_at, COALESCE((select faq_groups.updated_at from faq_groups where faq_groups.translation_group = faqs.translation_group), faqs.updated_at)) desc')
             ->limit(1000)
             ->get()
             ->groupBy('translation_group');
@@ -58,6 +61,19 @@ class FaqGroupController extends Controller
             ->values();
 
         return response()->json(['data' => $groups]);
+    }
+
+    /**
+     * Inbox choices for the FAQ screens. Deliberately separate from the
+     * inboxes.manage admin list so FAQ managers can scope a FAQ.
+     */
+    public function inboxes(): JsonResponse
+    {
+        return response()->json([
+            'data' => Inbox::where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug']),
+        ]);
     }
 
     public function store(FaqGroupRequest $request): JsonResponse
@@ -226,7 +242,7 @@ class FaqGroupController extends Controller
                     ]];
                 }),
             'usage_count' => $faqs->sum('usage_count'),
-            'updated_at' => $faqs->max('updated_at'),
+            'updated_at' => collect([$faqs->max('updated_at'), $meta?->updated_at])->filter()->max(),
         ];
     }
 }

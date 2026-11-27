@@ -135,6 +135,13 @@ export interface PreChatOverride {
   custom_fields?: CustomField[];
 }
 
+/** Inbox choice for FAQ scoping; served to FAQ managers without inboxes.manage. */
+export interface FaqInbox {
+  id: number;
+  name: string;
+  slug: string;
+}
+
 export interface AdminInbox extends InboxSummary {
   channel_config: {
     mitel?: { queue?: string };

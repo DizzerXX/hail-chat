@@ -11,7 +11,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
-import { FaqCategory, FaqGroup, FaqStatus } from '../../core/api-types';
+import { FaqCategory, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
 import { AdminApiService } from './admin-api.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { FaqCategoriesDialog } from './faq-categories-dialog';
@@ -59,6 +59,15 @@ import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
             }
           </mat-select>
         </mat-form-field>
+        <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+          <mat-label>Inbox</mat-label>
+          <mat-select [(ngModel)]="inboxId" (selectionChange)="reload()">
+            <mat-option [value]="null">All inboxes</mat-option>
+            @for (inbox of inboxes(); track inbox.id) {
+              <mat-option [value]="inbox.id">{{ inbox.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
         <button matButton (click)="manageCategories()">Manage categories</button>
         <button matButton="filled" (click)="edit()">
           <mat-icon>add</mat-icon>
@@ -79,6 +88,11 @@ import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
           <td mat-cell *matCellDef="let group">
             {{ group.category ? categoryName(group.category) : '' }}
           </td>
+        </ng-container>
+
+        <ng-container matColumnDef="inbox">
+          <th mat-header-cell *matHeaderCellDef>Inbox</th>
+          <td mat-cell *matCellDef="let group">{{ inboxLabel(group.inbox_id) }}</td>
         </ng-container>
 
         <ng-container matColumnDef="languages">
@@ -137,17 +151,19 @@ export class Faqs implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
-  protected readonly columns = ['question', 'category', 'languages', 'usage', 'updated', 'actions'];
+  protected readonly columns = ['question', 'category', 'inbox', 'languages', 'usage', 'updated', 'actions'];
   protected readonly groups = signal<FaqGroup[]>([]);
   protected readonly categories = signal<FaqCategory[]>([]);
+  protected readonly inboxes = signal<FaqInbox[]>([]);
   protected readonly statuses = FAQ_STATUSES;
   protected readonly statusLabel = faqStatusLabel;
   protected search = '';
   protected status: FaqStatus | null = null;
   protected categoryId: number | null = null;
+  protected inboxId: number | null = null;
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadCategories(), this.reload()]);
+    await Promise.all([this.loadCategories(), this.loadInboxes(), this.reload()]);
   }
 
   protected categoryName(category: { names: { ms?: string; en?: string } }): string {
@@ -170,6 +186,22 @@ export class Faqs implements OnInit {
     } catch {
       this.snackBar.open('Could not load categories.', 'Dismiss', { duration: 5000 });
     }
+  }
+
+  private async loadInboxes(): Promise<void> {
+    try {
+      this.inboxes.set((await firstValueFrom(this.api.faqInboxes())).data);
+    } catch {
+      this.snackBar.open('Could not load inboxes.', 'Dismiss', { duration: 5000 });
+    }
+  }
+
+  protected inboxLabel(inboxId: number | null): string {
+    if (inboxId === null) {
+      return 'All inboxes';
+    }
+
+    return this.inboxes().find((inbox) => inbox.id === inboxId)?.name ?? `Inbox #${inboxId}`;
   }
 
   protected edit(group?: FaqGroup): void {
@@ -196,6 +228,7 @@ export class Faqs implements OnInit {
         search: this.search || undefined,
         status: this.status ?? undefined,
         category_id: this.categoryId ?? undefined,
+        inbox_id: this.inboxId ?? undefined,
       }),
     );
     this.groups.set(response.data);

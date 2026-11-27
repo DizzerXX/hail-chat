@@ -134,7 +134,7 @@ describe('FaqDialog', () => {
     const http = TestBed.inject(HttpTestingController);
 
     http
-      .expectOne((r) => r.url.endsWith('/inboxes'))
+      .expectOne((r) => r.url.endsWith('/faqs/inboxes'))
       .flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     http
       .expectOne((r) => r.url.endsWith('/faq-categories'))
@@ -150,5 +150,19 @@ describe('FaqDialog', () => {
     expect(req.request.body.inbox_id).toBe(7);
     req.flush({ data: withInbox });
     await saving;
+  });
+
+  it('loads inbox choices from the FAQ inbox endpoint', async () => {
+    const dialog = await makeDialog(null);
+    const http = TestBed.inject(HttpTestingController);
+
+    http
+      .expectOne((r) => r.url.endsWith('/faqs/inboxes'))
+      .flush({ data: [{ id: 3, name: 'Support', slug: 'support' }] });
+    http.expectOne((r) => r.url.endsWith('/faq-categories')).flush({ data: [] });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(dialog.inboxesUnavailable()).toBe(false);
+    expect(dialog.inboxOptions()).toEqual([{ id: 3, name: 'Support', slug: 'support' }]);
   });
 });

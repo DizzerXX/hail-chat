@@ -11,7 +11,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
-import { AdminInbox, FaqCategory, FaqGroup, FaqStatus } from '../../core/api-types';
+import { FaqCategory, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
 import { AdminApiService, FaqGroupPayload } from './admin-api.service';
 import { FaqPreview } from './faq-preview';
 import { FAQ_STATUSES } from './faq-status';
@@ -180,7 +180,7 @@ export class FaqDialog implements OnInit {
   protected readonly languages = LANGUAGES;
   protected readonly statuses = FAQ_STATUSES;
   protected readonly categories = signal<FaqCategory[]>([]);
-  protected readonly inboxes = signal<AdminInbox[]>([]);
+  protected readonly inboxes = signal<FaqInbox[]>([]);
   protected readonly inboxesUnavailable = signal(false);
   private readonly categoriesFailed = signal(false);
 
@@ -229,9 +229,9 @@ export class FaqDialog implements OnInit {
 
   private async loadInboxes(): Promise<void> {
     try {
-      this.inboxes.set((await firstValueFrom(this.api.inboxes())).data);
+      this.inboxes.set((await firstValueFrom(this.api.faqInboxes())).data);
     } catch {
-      // e.g. 403 for roles without inboxes.manage: degrade to "All inboxes" + current value.
+      // Request failed: degrade to "All inboxes" + current value.
       this.inboxesUnavailable.set(true);
     }
   }

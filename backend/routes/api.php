@@ -161,6 +161,7 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::middleware('permission:faqs.manage')->group(function () {
+            Route::get('/faqs/inboxes', [FaqGroupController::class, 'inboxes']);
             Route::get('/faqs', [FaqGroupController::class, 'index']);
             Route::post('/faqs', [FaqGroupController::class, 'store']);
             Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);

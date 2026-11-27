@@ -1191,6 +1191,31 @@ paths:
                   data: { $ref: '#/components/schemas/FaqGroup' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /api/v1/admin/faqs/inboxes:
+    get:
+      tags: [Admin]
+      summary: Active inboxes for scoping a FAQ
+      description: Permission `faqs.manage` (not `inboxes.manage`). Active inboxes only, ordered by name.
+      operationId: adminListFaqInboxes
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Inbox choices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        slug: { type: string }
+        '403': { description: Missing `faqs.manage` }
+
   /api/v1/admin/faqs/{translationGroup}:
     put:
       tags: [Admin]
@@ -1880,7 +1905,10 @@ components:
             ms: { $ref: '#/components/schemas/FaqGroupTranslation' }
             en: { $ref: '#/components/schemas/FaqGroupTranslation' }
         usage_count: { type: integer }
-        updated_at: { type: string, format: date-time }
+        updated_at:
+          type: string
+          format: date-time
+          description: Later of the translations' and the group's updated_at, so group-only edits (category, notes, inbox) count. The list is ordered by this value.
 
     FaqGroupTranslation:
       type: [object, 'null']

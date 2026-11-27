@@ -10,6 +10,7 @@ use App\Models\Inbox;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -274,6 +275,67 @@ class AdminFaqTest extends TestCase
         $data = $this->getJson("/api/v1/admin/faqs?inbox_id={$inbox->id}")->json('data');
         $this->assertCount(1, $data);
         $this->assertSame($scoped->translation_group, $data[0]['translation_group']);
+    }
+
+    public function test_faq_inbox_list_is_available_to_supervisor_and_returns_only_id_name_slug(): void
+    {
+        $supervisor = Role::where('name', 'supervisor')->first();
+        $this->assertTrue($supervisor->permissions->contains('name', 'faqs.manage'));
+        $this->assertFalse($supervisor->permissions->contains('name', 'inboxes.manage'));
+        Sanctum::actingAs(User::factory()->for($supervisor)->create());
+
+        $zeta = Inbox::factory()->create(['name' => 'Zeta', 'slug' => 'zeta']);
+        $alpha = Inbox::factory()->create(['name' => 'Alpha', 'slug' => 'alpha']);
+        Inbox::factory()->create(['name' => 'Hidden', 'is_active' => false]);
+
+        $response = $this->getJson('/api/v1/admin/faqs/inboxes')->assertOk();
+
+        $this->assertSame(
+            [
+                ['id' => $alpha->id, 'name' => 'Alpha', 'slug' => 'alpha'],
+                ['id' => $zeta->id, 'name' => 'Zeta', 'slug' => 'zeta'],
+            ],
+            $response->json('data'),
+        );
+    }
+
+    public function test_agent_without_faqs_manage_cannot_list_faq_inboxes(): void
+    {
+        Sanctum::actingAs(User::factory()->for(Role::where('name', 'agent')->first())->create());
+
+        $this->getJson('/api/v1/admin/faqs/inboxes')->assertForbidden();
+    }
+
+    public function test_group_only_edit_moves_updated_at(): void
+    {
+        $this->travelTo(now()->subDays(10));
+        $old = Faq::factory()->create();
+        $other = Faq::factory()->create();
+        $this->travelBack();
+
+        $category = FaqCategory::factory()->create();
+
+        // Group-only edit: the translation is resent unchanged, as the dialog does.
+        $response = $this->putJson("/api/v1/admin/faqs/{$old->translation_group}", [
+            'category_id' => $category->id,
+            'translations' => [
+                $old->language => [
+                    'question' => $old->question,
+                    'answer' => $old->answer,
+                    'keywords' => $old->keywords,
+                    'status' => $old->status->value,
+                ],
+            ],
+        ])->assertOk();
+
+        $this->assertTrue(
+            Carbon::parse($response->json('data.updated_at'))->isAfter(now()->subMinute()),
+        );
+
+        $data = $this->getJson('/api/v1/admin/faqs')->json('data');
+        $this->assertSame($old->translation_group, $data[0]['translation_group']);
+        $this->assertSame($other->translation_group, $data[1]['translation_group']);
+        $this->assertTrue(Carbon::parse($data[0]['updated_at'])->isAfter(now()->subMinute()));
     }
 
     public function test_slug_must_be_unique(): void
