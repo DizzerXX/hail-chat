@@ -27,7 +27,7 @@ class AdminFaqTranslateTest extends TestCase
         Cache::flush();
         $this->seed(RolePermissionSeeder::class);
         Sanctum::actingAs(User::factory()->for(Role::where('name', 'admin')->first())->create());
-        config(['translation.enabled' => true]);
+        config(['translation.enabled' => true, 'translation.method' => 'manual']);
 
         // A real driver implementation of the contract, no mocking framework.
         $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
@@ -131,6 +131,35 @@ class AdminFaqTranslateTest extends TestCase
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
             ->assertStatus(503)
             ->assertJsonPath('message', 'Translation is not configured.');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_method_none_returns_503_and_writes_nothing(): void
+    {
+        $this->source();
+        config(['translation.enabled' => true, 'translation.method' => 'none']);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Translation is not configured.');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_empty_translation_is_unprocessable_and_writes_nothing(): void
+    {
+        $this->source();
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                return $text === 'Ini jawapan.' ? '  ' : "[{$target}] {$text}";
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Translation returned empty text.');
 
         $this->assertSame(0, Faq::where('language', 'en')->count());
     }

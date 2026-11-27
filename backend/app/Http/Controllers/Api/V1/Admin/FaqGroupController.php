@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FaqGroupRequest;
 use App\Models\Faq;
 use App\Models\FaqGroup;
 use App\Models\Inbox;
+use App\Services\Translation\MessageTranslator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -128,7 +129,7 @@ class FaqGroupController extends Controller
      * Machine-translate one language version into the other. The result is
      * always saved as In review; an approved target is never overwritten.
      */
-    public function translate(Request $request, TranslatorInterface $translator, string $translationGroup): JsonResponse
+    public function translate(Request $request, TranslatorInterface $translator, MessageTranslator $gate, string $translationGroup): JsonResponse
     {
         $languages = config('tdechat.languages');
 
@@ -137,7 +138,7 @@ class FaqGroupController extends Controller
             'target' => ['required', 'string', Rule::in($languages), 'different:source'],
         ]);
 
-        abort_unless(config('translation.enabled'), 503, 'Translation is not configured.');
+        abort_unless($gate->enabled(), 503, 'Translation is not configured.');
 
         $source = Faq::where('translation_group', $translationGroup)->where('language', $validated['source'])->first();
 
@@ -210,6 +211,10 @@ class FaqGroupController extends Controller
 
     private function assertFits(string $field, string $value, int $max): void
     {
+        if (trim($value) === '') {
+            abort(422, 'Translation returned empty text.');
+        }
+
         if (mb_strlen($value) > $max) {
             abort(422, "Translated {$field} is too long (max {$max}).");
         }
