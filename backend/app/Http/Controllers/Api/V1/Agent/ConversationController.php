@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Agent;
 
 use App\Enums\ConversationStatus;
+use App\Enums\SenderType;
 use App\Events\AgentTyping;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RerouteConversationRequest;
@@ -10,11 +11,13 @@ use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\StoreAttachmentRequest;
 use App\Http\Requests\TypingRequest;
 use App\Http\Resources\ConversationResource;
+use App\Http\Resources\FaqResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Agent;
 use App\Models\Conversation;
 use App\Models\Team;
 use App\Services\ConversationService;
+use App\Services\Faq\FaqMatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -218,6 +221,23 @@ class ConversationController extends Controller
                             });
                     });
             });
+    }
+
+    /** KB articles worth offering for the visitor's opening message. Read-only. */
+    public function faqSuggestions(Request $request, Conversation $conversation, FaqMatcher $matcher): AnonymousResourceCollection
+    {
+        $this->authorizeView($request, $conversation);
+
+        $first = $conversation->messages()->reorder()
+            ->where('sender_type', SenderType::Visitor->value)
+            ->orderBy('id')
+            ->first();
+
+        $faqs = $first === null
+            ? collect()
+            : $matcher->suggest($first->body, $conversation->language, $conversation->inbox);
+
+        return FaqResource::collection($faqs);
     }
 
     private function requireAgent(Request $request): Agent

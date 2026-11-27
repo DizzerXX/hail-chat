@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\Agent\AgentStatusController;
 use App\Http\Controllers\Api\V1\Agent\AppConfigController;
 use App\Http\Controllers\Api\V1\Agent\CannedResponseController as AgentCannedResponseController;
 use App\Http\Controllers\Api\V1\Agent\ConversationController as AgentConversationController;
+use App\Http\Controllers\Api\V1\Agent\KnowledgeBaseController as AgentKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\Agent\InboxController as AgentInboxController;
 use App\Http\Controllers\Api\V1\Agent\TranslationController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
@@ -95,6 +96,12 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:messages.send');
         Route::get('/canned-responses', [AgentCannedResponseController::class, 'index'])
             ->middleware('permission:messages.send');
+        Route::get('/conversations/{conversation}/faq-suggestions', [AgentConversationController::class, 'faqSuggestions'])
+            ->middleware('permission:faqs.view');
+        Route::get('/faqs', [AgentKnowledgeBaseController::class, 'index'])
+            ->middleware('permission:faqs.view');
+        Route::post('/faqs/{faq}/used', [AgentKnowledgeBaseController::class, 'used'])
+            ->middleware('permission:faqs.view');
         Route::put('/status', [AgentStatusController::class, 'update']);
     });
 

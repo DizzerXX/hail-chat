@@ -8,6 +8,7 @@ use App\Models\Faq;
 use App\Models\FaqQuery;
 use App\Models\Inbox;
 use App\Services\Webhooks\WebhookDispatcher;
+use Illuminate\Support\Collection;
 
 class FaqMatcher
 {
@@ -24,17 +25,7 @@ class FaqMatcher
      */
     public function match(string $query, string $language, ?Conversation $conversation = null): ?Faq
     {
-        $languages = array_values(array_unique([$language, config('tdechat.fallback_language')]));
-
-        $best = null;
-
-        foreach ($languages as $candidateLanguage) {
-            $best = $this->bestFor($query, $candidateLanguage, $conversation?->inbox);
-
-            if ($best !== null) {
-                break;
-            }
-        }
+        $best = $this->rankedWithFallback($query, $language, $conversation?->inbox)->first();
 
         FaqQuery::create([
             'conversation_id' => $conversation?->id,
@@ -59,12 +50,50 @@ class FaqMatcher
         return null;
     }
 
-    private function bestFor(string $query, string $language, ?Inbox $inbox): ?Faq
+    /**
+     * Read-only variant of match() for agent-facing suggestions: the same
+     * ranking and fallback language, but nothing is logged, counted or fired.
+     *
+     * @return Collection<int, Faq>
+     */
+    public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3): Collection
+    {
+        return $this->rankedWithFallback($query, $language, $inbox)
+            ->take($limit)
+            ->each(fn (Faq $faq) => $faq->loadMissing('group.category'))
+            ->values();
+    }
+
+    /**
+     * Ranked matches in the first language that yields any.
+     *
+     * @return Collection<int, Faq>
+     */
+    private function rankedWithFallback(string $query, string $language, ?Inbox $inbox): Collection
+    {
+        foreach (array_unique([$language, config('tdechat.fallback_language')]) as $candidateLanguage) {
+            $ranked = $this->ranked($query, $candidateLanguage, $inbox);
+
+            if ($ranked->isNotEmpty()) {
+                return $ranked;
+            }
+        }
+
+        return collect();
+    }
+
+    /**
+     * Visible FAQs in one language with at least one keyword hit, best first
+     * (score, then usage).
+     *
+     * @return Collection<int, Faq>
+     */
+    private function ranked(string $query, string $language, ?Inbox $inbox): Collection
     {
         $tokens = $this->tokenize($query);
 
         if ($tokens === []) {
-            return null;
+            return collect();
         }
 
         return Faq::query()
@@ -74,7 +103,8 @@ class FaqMatcher
             ->map(fn (Faq $faq) => ['faq' => $faq, 'score' => $this->score($faq, $tokens)])
             ->filter(fn (array $candidate) => $candidate['score'] > 0)
             ->sort(fn (array $a, array $b) => [$b['score'], $b['faq']->usage_count] <=> [$a['score'], $a['faq']->usage_count])
-            ->first()['faq'] ?? null;
+            ->map(fn (array $candidate) => $candidate['faq'])
+            ->values();
     }
 
     /**

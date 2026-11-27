@@ -625,6 +625,91 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/v1/agent/conversations/{conversationUuid}/faq-suggestions:
+    get:
+      tags: [Agent]
+      summary: Suggested KB articles for a conversation
+      description: Up to 3 approved articles ranked by keyword hits against the conversation's first visitor message, in the conversation language (falling back to the fallback language when nothing matches), limited to articles open to the conversation's inbox. Empty when the visitor has not written yet. Read-only - nothing is logged or counted. Permission `faqs.view`; access follows the same rules as viewing the conversation.
+      operationId: listFaqSuggestions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ConversationUuid'
+      responses:
+        '200':
+          description: Suggested articles, best first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    maxItems: 3
+                    items: { $ref: '#/components/schemas/Faq' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/agent/faqs:
+    get:
+      tags: [Agent]
+      summary: Search the knowledge base
+      description: Approved articles in one language, ordered by usage count (descending) then question, at most 50. Without `inbox_id` only articles open to every inbox are returned; with it, those plus the inbox's own. `inbox_id` must be an inbox the agent works unless the user has `conversations.view_all`. Permission `faqs.view`.
+      operationId: searchAgentFaqs
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: language
+          in: query
+          required: false
+          description: Defaults to the configured default language.
+          schema: { type: string, enum: [ms, en] }
+        - name: search
+          in: query
+          required: false
+          description: Case-insensitive match on question, answer and keywords.
+          schema: { type: string, maxLength: 200 }
+        - name: category_id
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: inbox_id
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Matching articles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/Faq' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/agent/faqs/{id}/used:
+    post:
+      tags: [Agent]
+      summary: Record that an article was used
+      description: Increments the article's usage count. 404 unless the article is approved and is either open to every inbox or scoped to an inbox the agent works (or the user has `conversations.view_all`). Permission `faqs.view`.
+      operationId: markFaqUsed
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '204': { description: Counted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/agent/inboxes:
     get:
       tags: [Agent]
