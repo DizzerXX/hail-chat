@@ -189,6 +189,17 @@ export class AdminApiService {
       : this.http.put<{ data: FaqGroup }>(`${api}/faqs/${translationGroup}`, payload);
   }
 
+  translateFaqGroup(
+    translationGroup: string,
+    source: 'ms' | 'en',
+    target: 'ms' | 'en',
+  ): Observable<{ data: FaqGroup }> {
+    return this.http.post<{ data: FaqGroup }>(`${api}/faqs/${translationGroup}/translate`, {
+      source,
+      target,
+    });
+  }
+
   deleteFaqGroup(translationGroup: string): Observable<unknown> {
     return this.http.delete(`${api}/faqs/${translationGroup}`);
   }

@@ -176,6 +176,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/faqs', [FaqGroupController::class, 'store']);
             Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);
             Route::delete('/faqs/{translationGroup}', [FaqGroupController::class, 'destroy']);
+            Route::post('/faqs/{translationGroup}/translate', [FaqGroupController::class, 'translate'])->whereUuid('translationGroup');
             Route::get('/faqs/{translationGroup}/documents', [AdminFaqDocumentController::class, 'index'])->whereUuid('translationGroup');
             Route::post('/faqs/{translationGroup}/document', [AdminFaqDocumentController::class, 'store'])->whereUuid('translationGroup');
             Route::delete('/faqs/{translationGroup}/documents/{faqDocument}', [AdminFaqDocumentController::class, 'destroy'])

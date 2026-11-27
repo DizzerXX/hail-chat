@@ -1343,6 +1343,37 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/admin/faqs/{translationGroup}/translate:
+    post:
+      tags: [Admin]
+      summary: Machine-translate one language version into the other
+      description: >-
+        Permission `faqs.manage`. Translates the question, answer and keywords (at most 20) of the
+        source version and saves the target version as `in_review`, overwriting it unless it is
+        `approved`. Nothing is written on failure. Returns the group.
+      operationId: adminTranslateFaqGroup
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, target]
+              properties:
+                source: { type: string, enum: [ms, en] }
+                target: { type: string, enum: [ms, en], description: Must differ from `source` }
+      responses:
+        '200': { description: The group with the target version saved as in review }
+        '403': { description: Missing `faqs.manage` }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: The target version is approved; change its status first }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '502': { description: Translation server failure; nothing was written }
+        '503': { description: Translation is not configured }
+
   /api/v1/admin/faqs/{translationGroup}/documents:
     get:
       tags: [Admin]

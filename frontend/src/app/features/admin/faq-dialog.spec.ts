@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
+import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { FaqGroup } from '../../core/api-types';
 import { FaqDialog } from './faq-dialog';
@@ -29,6 +30,8 @@ interface FaqDialogInternals {
   documents: () => { id: number; version: number }[];
   upload: (input: HTMLInputElement) => Promise<void>;
   removeDocument: (doc: { id: number; version: number }) => Promise<void>;
+  canTranslate: (language: 'ms' | 'en') => boolean;
+  translateFrom: (language: 'ms' | 'en') => Promise<void>;
 }
 
 const group: FaqGroup = {
@@ -283,6 +286,95 @@ describe('FaqDialog', () => {
       await removing;
 
       expect(dialog.documents().map((d) => d.version)).toEqual([1]);
+    });
+  });
+
+  describe('machine translation', () => {
+    function enable(enabled: boolean): void {
+      TestBed.inject(AppConfigService).config.set({
+        translation: { enabled, method: enabled ? 'manual' : null },
+      } as never);
+    }
+
+    it('offers the button only for a missing or unapproved target, when the source is saved and translation is on', async () => {
+      const dialog = await makeDialog(group);
+
+      enable(false);
+      expect(dialog.canTranslate('en')).toBe(false);
+
+      enable(true);
+      expect(dialog.canTranslate('en')).toBe(true);
+      // The source language itself has nothing to translate from, and an approved row is never offered.
+      expect(dialog.canTranslate('ms')).toBe(false);
+    });
+
+    it('is not offered on a new, unsaved FAQ', async () => {
+      const dialog = await makeDialog(null);
+      enable(true);
+
+      expect(dialog.canTranslate('en')).toBe(false);
+    });
+
+    it('translate button fills target fields and shows in_review', async () => {
+      const dialog = await makeDialog(group);
+      const http = TestBed.inject(HttpTestingController);
+      const open$ = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      enable(true);
+
+      const translating = dialog.translateFrom('en');
+      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/faqs/g-1/translate'));
+      expect(req.request.body).toEqual({ source: 'ms', target: 'en' });
+      req.flush({
+        data: {
+          ...group,
+          translations: {
+            ...group.translations,
+            en: { id: 2, question: '[en] Q', answer: '[en] A', keywords: ['[en] k'], status: 'in_review', usage_count: 0 },
+          },
+        },
+      });
+      await translating;
+
+      expect(dialog.forms.en).toEqual({
+        enabled: true,
+        question: '[en] Q',
+        answer: '[en] A',
+        keywords: ['[en] k'],
+        status: 'in_review',
+      });
+      expect(open$).toHaveBeenCalled();
+    });
+
+    it('asks before overwriting unsaved edits and stops when declined', async () => {
+      const dialog = await makeDialog(group);
+      const http = TestBed.inject(HttpTestingController);
+      enable(true);
+      dialog.forms.en.enabled = true;
+      dialog.forms.en.question = 'My draft';
+
+      TestBed.inject(ConfirmService).ask = async () => false;
+      await dialog.translateFrom('en');
+
+      http.expectNone((r) => r.url.endsWith('/translate'));
+      expect(dialog.forms.en.question).toBe('My draft');
+    });
+
+    it.each([
+      [409, 'Change the status first.'],
+      [502, 'Translation server down.'],
+      [503, 'Translation is not configured.'],
+    ])('shows the %i message and leaves the form alone', async (status, message) => {
+      const dialog = await makeDialog(group);
+      const http = TestBed.inject(HttpTestingController);
+      const open$ = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      enable(true);
+
+      const translating = dialog.translateFrom('en');
+      http.expectOne((r) => r.url.endsWith('/translate')).flush({ message }, { status, statusText: 'Err' });
+      await translating;
+
+      expect(open$).toHaveBeenCalledWith(message, 'Dismiss', { duration: 5000 });
+      expect(dialog.forms.en.enabled).toBe(false);
     });
   });
 });

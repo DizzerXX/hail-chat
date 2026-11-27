@@ -12,6 +12,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
+import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { FaqCategory, FaqDocument, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
 import { AdminApiService, FaqGroupPayload } from './admin-api.service';
@@ -97,6 +98,18 @@ const LANGUAGES = [
             </ng-template>
 
             <div class="dialog-form tab-body">
+              @if (canTranslate(language.code)) {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  data-testid="translate"
+                  [disabled]="translating()"
+                  (click)="translateFrom(language.code)"
+                >
+                  <mat-icon>translate</mat-icon>
+                  Translate from {{ otherLabel(language.code) }}
+                </button>
+              }
               <mat-slide-toggle [(ngModel)]="forms[language.code].enabled">
                 Provide a {{ language.label }} version
               </mat-slide-toggle>
@@ -261,6 +274,7 @@ export class FaqDialog implements OnInit {
   private readonly ref = inject(MatDialogRef<FaqDialog, boolean>);
   private readonly snackBar = inject(MatSnackBar);
   private readonly confirm = inject(ConfirmService);
+  private readonly appConfig = inject(AppConfigService);
   protected readonly group = inject<FaqGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
@@ -301,9 +315,102 @@ export class FaqDialog implements OnInit {
   protected readonly busy = signal(false);
   protected readonly documents = signal<FaqDocument[]>([]);
   protected readonly uploading = signal(false);
+  protected readonly translating = signal(false);
+  // What the server holds, so the translate button follows saved state, not unsaved edits.
+  private readonly saved = signal(this.group?.translations ?? null);
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadCategories(), this.loadInboxes(), this.loadDocuments()]);
+    await Promise.all([
+      this.appConfig.load(),
+      this.loadCategories(),
+      this.loadInboxes(),
+      this.loadDocuments(),
+    ]);
+  }
+
+  protected otherLabel(language: 'ms' | 'en'): string {
+    return LANGUAGES.find((entry) => entry.code !== language)?.label ?? '';
+  }
+
+  /** Needs a saved source version, a target that is not approved, and translation switched on. */
+  protected canTranslate(language: 'ms' | 'en'): boolean {
+    const saved = this.saved();
+    const other = language === 'ms' ? 'en' : 'ms';
+
+    return (
+      this.group !== null &&
+      saved !== null &&
+      this.appConfig.translation().enabled &&
+      saved[other] !== null &&
+      saved[language]?.status !== 'approved'
+    );
+  }
+
+  private hasUnsavedEdits(language: 'ms' | 'en'): boolean {
+    const form = this.forms[language];
+    const saved = this.saved()?.[language] ?? null;
+
+    if (!form.enabled) {
+      return saved !== null;
+    }
+
+    return (
+      form.question !== (saved?.question ?? '') ||
+      form.answer !== (saved?.answer ?? '') ||
+      form.keywords.join('\n') !== (saved?.keywords ?? []).join('\n') ||
+      form.status !== (saved?.status ?? 'draft')
+    );
+  }
+
+  protected async translateFrom(language: 'ms' | 'en'): Promise<void> {
+    if (!this.group) {
+      return;
+    }
+    const source = language === 'ms' ? 'en' : 'ms';
+
+    if (
+      this.hasUnsavedEdits(language) &&
+      !(await this.confirm.ask({
+        message: `Replace your unsaved ${this.label(language)} edits with a machine translation?`,
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+
+    this.translating.set(true);
+    try {
+      const { data } = await firstValueFrom(
+        this.api.translateFaqGroup(this.group.translation_group, source, language),
+      );
+      const translation = data.translations[language];
+
+      if (translation) {
+        this.forms[language] = {
+          enabled: true,
+          question: translation.question,
+          answer: translation.answer,
+          keywords: translation.keywords,
+          status: translation.status,
+        };
+        this.saved.set(data.translations);
+      }
+      this.snackBar.open(
+        `Translated from ${this.label(source)}. Saved as In review; check it before approving.`,
+        'Dismiss',
+        { duration: 5000 },
+      );
+    } catch (error) {
+      const message =
+        (error as { error?: { message?: string } }).error?.message ?? 'Translation failed.';
+      this.snackBar.open(message, 'Dismiss', { duration: 5000 });
+    } finally {
+      this.translating.set(false);
+    }
+  }
+
+  private label(language: 'ms' | 'en'): string {
+    return LANGUAGES.find((entry) => entry.code === language)?.label ?? language;
   }
 
   private async loadDocuments(): Promise<void> {

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Contracts\TranslatorInterface;
 use App\Enums\FaqStatus;
+use App\Exceptions\TranslationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FaqGroupRequest;
 use App\Models\Faq;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class FaqGroupController extends Controller
 {
@@ -115,6 +118,69 @@ class FaqGroupController extends Controller
                 Faq::where('translation_group', $translationGroup)->doesntExist(),
                 422,
                 'A FAQ must keep at least one language version; delete the group instead.',
+            );
+        });
+
+        return response()->json(['data' => $this->freshGroup($translationGroup)]);
+    }
+
+    /**
+     * Machine-translate one language version into the other. The result is
+     * always saved as In review; an approved target is never overwritten.
+     */
+    public function translate(Request $request, TranslatorInterface $translator, string $translationGroup): JsonResponse
+    {
+        $languages = config('tdechat.languages');
+
+        $validated = $request->validate([
+            'source' => ['required', 'string', Rule::in($languages)],
+            'target' => ['required', 'string', Rule::in($languages), 'different:source'],
+        ]);
+
+        abort_unless(config('translation.enabled'), 503, 'Translation is not configured.');
+
+        $source = Faq::where('translation_group', $translationGroup)->where('language', $validated['source'])->first();
+
+        if ($source === null) {
+            throw ValidationException::withMessages(['source' => 'There is no version in the source language to translate.']);
+        }
+
+        $existing = Faq::where('translation_group', $translationGroup)->where('language', $validated['target'])->first();
+
+        abort_if(
+            $existing?->status === FaqStatus::Approved,
+            409,
+            'The target version is approved. Change its status first to replace it with a machine translation.',
+        );
+
+        // Every translation call happens before any write.
+        try {
+            $translate = fn (string $text): string => $translator->translate($text, $validated['source'], $validated['target']);
+
+            $question = $translate($source->question);
+            $answer = $translate($source->answer);
+            $keywords = collect($source->keywords ?? [])
+                ->map(fn ($keyword) => trim((string) $keyword))
+                ->filter()
+                ->take(20)
+                ->map($translate)
+                ->map(fn (string $keyword) => trim($keyword))
+                ->filter()
+                ->values()
+                ->all();
+        } catch (TranslationException $exception) {
+            abort(502, $exception->getMessage());
+        }
+
+        DB::transaction(function () use ($translationGroup, $validated, $question, $answer, $keywords) {
+            Faq::updateOrCreate(
+                ['translation_group' => $translationGroup, 'language' => $validated['target']],
+                [
+                    'question' => $question,
+                    'answer' => $answer,
+                    'keywords' => $keywords,
+                    'status' => FaqStatus::InReview->value,
+                ],
             );
         });
 

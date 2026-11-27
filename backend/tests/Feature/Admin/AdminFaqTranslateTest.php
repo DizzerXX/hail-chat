@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Contracts\TranslationDriver;
+use App\Enums\FaqStatus;
+use App\Exceptions\TranslationException;
+use App\Models\Faq;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminFaqTranslateTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $group = '7d1c1f0e-5b1e-4d5e-9c53-2f0f6a1a1111';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        $this->seed(RolePermissionSeeder::class);
+        Sanctum::actingAs(User::factory()->for(Role::where('name', 'admin')->first())->create());
+        config(['translation.enabled' => true]);
+
+        // A real driver implementation of the contract, no mocking framework.
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                return "[{$target}] {$text}";
+            }
+        });
+    }
+
+    private function source(): Faq
+    {
+        return Faq::create([
+            'translation_group' => $this->group,
+            'language' => 'ms',
+            'question' => 'Apa itu?',
+            'answer' => 'Ini jawapan.',
+            'keywords' => ['kata', 'laluan'],
+            'status' => FaqStatus::Approved->value,
+        ]);
+    }
+
+    private function url(?string $group = null): string
+    {
+        return '/api/v1/admin/faqs/'.($group ?? $this->group).'/translate';
+    }
+
+    public function test_translate_creates_in_review_target(): void
+    {
+        $this->source();
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.translations.en.question', '[en] Apa itu?')
+            ->assertJsonPath('data.translations.en.answer', '[en] Ini jawapan.')
+            ->assertJsonPath('data.translations.en.keywords', ['[en] kata', '[en] laluan'])
+            ->assertJsonPath('data.translations.en.status', 'in_review')
+            ->assertJsonPath('data.translations.ms.status', 'approved');
+
+        $this->assertSame(FaqStatus::InReview, Faq::where('language', 'en')->firstOrFail()->status);
+    }
+
+    public function test_translate_overwrites_unapproved_target(): void
+    {
+        $this->source();
+        Faq::create([
+            'translation_group' => $this->group,
+            'language' => 'en',
+            'question' => 'Old',
+            'answer' => 'Old answer',
+            'keywords' => [],
+            'status' => FaqStatus::Draft->value,
+        ]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertOk();
+
+        $this->assertSame(1, Faq::where('language', 'en')->count());
+        $this->assertSame('[en] Apa itu?', Faq::where('language', 'en')->firstOrFail()->question);
+    }
+
+    public function test_translate_refuses_to_overwrite_approved(): void
+    {
+        $this->source();
+        Faq::create([
+            'translation_group' => $this->group,
+            'language' => 'en',
+            'question' => 'Keep me',
+            'answer' => 'Approved text',
+            'keywords' => [],
+            'status' => FaqStatus::Approved->value,
+        ]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(409);
+
+        $this->assertSame('Keep me', Faq::where('language', 'en')->firstOrFail()->question);
+    }
+
+    public function test_translator_failure_returns_502_and_writes_nothing(): void
+    {
+        $this->source();
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                throw new TranslationException('Translation server unreachable.');
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'Translation server unreachable.');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_disabled_translation_returns_503_and_writes_nothing(): void
+    {
+        $this->source();
+        config(['translation.enabled' => false]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Translation is not configured.');
+
+        $this->assertSame(0, Faq::where('language', 'en')->count());
+    }
+
+    public function test_same_source_and_target_is_unprocessable(): void
+    {
+        $this->source();
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'ms'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('target');
+    }
+
+    public function test_unknown_language_is_unprocessable(): void
+    {
+        $this->source();
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'fr'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('target');
+    }
+
+    public function test_missing_source_row_is_unprocessable(): void
+    {
+        $this->source();
+
+        $this->postJson($this->url(), ['source' => 'en', 'target' => 'ms'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('source');
+    }
+
+    public function test_empty_keywords_are_skipped_and_empty_results_dropped(): void
+    {
+        $this->source()->update(['keywords' => ['kata', '', '  ']]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertOk()
+            ->assertJsonPath('data.translations.en.keywords', ['[en] kata']);
+    }
+
+    public function test_non_uuid_group_is_not_found(): void
+    {
+        $this->postJson($this->url('not-a-uuid'), ['source' => 'ms', 'target' => 'en'])
+            ->assertNotFound();
+    }
+
+    public function test_agent_without_faqs_manage_is_forbidden(): void
+    {
+        $this->source();
+        Sanctum::actingAs(User::factory()->for(Role::where('name', 'agent')->first())->create());
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertForbidden();
+    }
+}
