@@ -281,4 +281,18 @@ class FaqDocumentTest extends TestCase
 
         $this->assertLessThanOrEqual(1, $docQueries);
     }
+
+    public function test_malformed_ids_are_404_not_500(): void
+    {
+        $this->get('/api/v1/public/faq-documents/not-a-uuid')->assertNotFound();
+
+        $this->admin();
+        $group = $this->group();
+        $this->getJson('/api/v1/admin/faqs/not-a-uuid/documents')->assertNotFound();
+        $this->postJson('/api/v1/admin/faqs/not-a-uuid/document', [
+            'file' => UploadedFile::fake()->create('a.pdf', 5, 'application/pdf'),
+        ])->assertNotFound();
+        $this->deleteJson("/api/v1/admin/faqs/{$group->translation_group}/documents/abc")->assertNotFound();
+        $this->deleteJson('/api/v1/admin/faqs/not-a-uuid/documents/1')->assertNotFound();
+    }
 }

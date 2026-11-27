@@ -37,7 +37,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/inboxes/{inbox:slug}/conversations', [PublicConversationController::class, 'store'])
             ->middleware('throttle:chat-start');
         Route::get('/inboxes/{inbox:slug}/faqs', [PublicFaqController::class, 'index']);
-        Route::get('/faq-documents/{faqDocument:uuid}', [PublicFaqDocumentController::class, 'show']);
+        Route::get('/faq-documents/{faqDocument:uuid}', [PublicFaqDocumentController::class, 'show'])
+            ->whereUuid('faqDocument');
         Route::get('/app-config', [PublicAppConfigController::class, 'show']);
         Route::get('/conversations/{conversation}', [PublicConversationController::class, 'show']);
         Route::post('/conversations/{conversation}/messages', [PublicConversationController::class, 'message']);
@@ -175,9 +176,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/faqs', [FaqGroupController::class, 'store']);
             Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);
             Route::delete('/faqs/{translationGroup}', [FaqGroupController::class, 'destroy']);
-            Route::get('/faqs/{translationGroup}/documents', [AdminFaqDocumentController::class, 'index']);
-            Route::post('/faqs/{translationGroup}/document', [AdminFaqDocumentController::class, 'store']);
-            Route::delete('/faqs/{translationGroup}/documents/{faqDocument}', [AdminFaqDocumentController::class, 'destroy']);
+            Route::get('/faqs/{translationGroup}/documents', [AdminFaqDocumentController::class, 'index'])->whereUuid('translationGroup');
+            Route::post('/faqs/{translationGroup}/document', [AdminFaqDocumentController::class, 'store'])->whereUuid('translationGroup');
+            Route::delete('/faqs/{translationGroup}/documents/{faqDocument}', [AdminFaqDocumentController::class, 'destroy'])
+                ->whereUuid('translationGroup')->whereNumber('faqDocument');
             Route::get('/faq-categories', [FaqCategoryController::class, 'index']);
             Route::post('/faq-categories', [FaqCategoryController::class, 'store']);
             Route::put('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'update']);
