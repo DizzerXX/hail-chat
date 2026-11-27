@@ -124,7 +124,7 @@ paths:
     get:
       tags: [Public]
       summary: Download an FAQ document
-      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `faq.document_downloaded` webhook.'
+      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `faq.document_downloaded` webhook once per client IP and document per 10 minutes, and never for HEAD requests. Rate limited to 30 requests per minute per IP.'
       operationId: downloadFaqDocument
       parameters:
         - { name: documentUuid, in: path, required: true, schema: { type: string, format: uuid } }
@@ -134,6 +134,7 @@ paths:
           content:
             application/octet-stream: { schema: { type: string, format: binary } }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/v1/public/app-config:
     get:
@@ -1074,7 +1075,7 @@ paths:
     delete:
       tags: [Admin]
       summary: Delete an inbox
-      description: Fails with 409 while conversations exist — deactivate instead.
+      description: Fails with 409 while conversations exist (deactivate instead) or while FAQ groups are scoped to the inbox (move or delete them first).
       operationId: adminDeleteInbox
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/NumericId' }]
@@ -1370,9 +1371,20 @@ paths:
         '403': { description: Missing `faqs.manage` }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The target version is approved; change its status first }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '422':
+          description: >-
+            Either a validation error (`ValidationError` shape: bad `source`/`target`, or no
+            version in the source language, which includes an unknown group), or a plain
+            `{message}` when a translated field exceeds the FAQ field limits or comes back empty
+            ("Translation returned empty text."). Nothing is written.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/ValidationError' }
+                  - { $ref: '#/components/schemas/Error' }
         '502': { description: Translation server failure; nothing was written }
-        '503': { description: Translation is not configured }
+        '503': { description: Translation is not configured (disabled, or method is none) }
 
   /api/v1/admin/faqs/{translationGroup}/documents:
     get:

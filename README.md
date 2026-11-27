@@ -244,6 +244,12 @@ the chat bubble (same bottom, 88px in from the edge, so it never covers the chat
 the chat widget loading at any time (init, window `load`, or the `tdechat:ready` event `widget.js`
 fires); use `data-position="left"` to put it on the other side instead. A demo ships at `/kb-demo.html`.
 
+Document notes:
+
+- Document links are capability URLs: anyone with the link can download the current version of an approved article.
+- Public downloads are rate limited (30 per minute per IP). `faq.document_downloaded` fires once per IP and document per 10 minutes and never for HEAD requests; agents previewing documents from the KBase tab count as downloads.
+- Machine translation of FAQ versions runs synchronously, so a slow translation server may hit request timeouts.
+
 Prefer driving the API directly? It needs no authentication — the conversation UUID returned
 on start is the capability that authorizes all later calls for that conversation:
 
