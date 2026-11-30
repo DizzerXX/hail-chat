@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
-use App\Contracts\TranslatorInterface;
 use App\Enums\KbArticleStatus;
 use App\Enums\KbAudience;
-use App\Exceptions\TranslationException;
+use App\Jobs\TranslateKbArticle;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\KbArticleGroupRequest;
 use App\Models\KbArticle;
@@ -132,10 +131,10 @@ class KbArticleController extends Controller
     }
 
     /**
-     * Machine-translate one language version into the other. The result is
-     * always saved as In review; an approved target is never overwritten.
+     * Queue a machine translation of one language version into the other. The
+     * job saves it as In review; an approved target is never overwritten.
      */
-    public function translate(Request $request, TranslatorInterface $translator, MessageTranslator $gate, string $translationGroup): JsonResponse
+    public function translate(Request $request, MessageTranslator $gate, string $translationGroup): JsonResponse
     {
         $languages = config('tdechat.languages');
 
@@ -160,70 +159,21 @@ class KbArticleController extends Controller
             'The target version is approved. Change its status first to replace it with a machine translation.',
         );
 
-        // Every translation call happens before any write.
-        try {
-            $translate = fn (string $text): string => $translator->translate($text, $validated['source'], $validated['target']);
+        // Group row carries the queue state; legacy articles may lack one.
+        KbArticleGroup::firstOrCreate(
+            ['translation_group' => $translationGroup],
+            ['slug' => KbArticleGroup::uniqueSlug($source->question)],
+        );
 
-            $question = $translate($source->question);
-            $answer = $translate($source->answer);
-            $keywords = collect($source->keywords ?? [])
-                ->map(fn ($keyword) => trim((string) $keyword))
-                ->filter()
-                ->take(20)
-                ->map($translate)
-                ->map(fn (string $keyword) => trim($keyword))
-                ->filter()
-                ->unique(fn (string $keyword) => mb_strtolower($keyword))
-                ->values()
-                ->all();
-        } catch (TranslationException $exception) {
-            abort(502, $exception->getMessage());
-        }
+        abort_unless(
+            KbArticleGroup::markQueued($translationGroup, $validated['target']),
+            409,
+            'A translation to this language is already in progress.',
+        );
 
-        // Same limits as KbArticleGroupRequest; never truncate, never hit a DB error.
-        $this->assertFits('question', $question, 500);
-        $this->assertFits('answer', $answer, 10000);
-        foreach ($keywords as $keyword) {
-            $this->assertFits('keyword', $keyword, 100);
-        }
+        TranslateKbArticle::dispatch($translationGroup, $validated['source'], $validated['target']);
 
-        DB::transaction(function () use ($translationGroup, $validated, $question, $answer, $keywords) {
-            // Re-check under a lock: the translator calls take seconds and
-            // another admin may have approved the target meanwhile.
-            $target = KbArticle::where('translation_group', $translationGroup)
-                ->where('language', $validated['target'])
-                ->lockForUpdate()
-                ->first();
-
-            abort_if(
-                $target?->status === KbArticleStatus::Approved,
-                409,
-                'The target version is approved. Change its status first to replace it with a machine translation.',
-            );
-
-            KbArticle::updateOrCreate(
-                ['translation_group' => $translationGroup, 'language' => $validated['target']],
-                [
-                    'question' => $question,
-                    'answer' => $answer,
-                    'keywords' => $keywords,
-                    'status' => KbArticleStatus::InReview->value,
-                ],
-            );
-        });
-
-        return response()->json(['data' => $this->freshGroup($translationGroup)]);
-    }
-
-    private function assertFits(string $field, string $value, int $max): void
-    {
-        if (trim($value) === '') {
-            abort(422, 'Translation returned empty text.');
-        }
-
-        if (mb_strlen($value) > $max) {
-            abort(422, "Translated {$field} is too long (max {$max}).");
-        }
+        return response()->json(['data' => $this->freshGroup($translationGroup)], 202);
     }
 
     public function destroy(string $translationGroup): Response
@@ -342,6 +292,7 @@ class KbArticleController extends Controller
             'inbox_id' => $meta?->inbox_id,
             'audience' => $meta?->audience ?? KbAudience::Customer->value,
             'reviewer_notes' => $meta?->reviewer_notes,
+            'pending_translations' => (object) ($meta?->pending_translations ?? []),
             'translations' => collect(config('tdechat.languages'))
                 ->mapWithKeys(function (string $language) use ($articles) {
                     $article = $articles->firstWhere('language', $language);

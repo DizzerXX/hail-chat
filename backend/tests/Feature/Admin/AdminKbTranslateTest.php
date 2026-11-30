@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Contracts\TranslationDriver;
 use App\Enums\KbArticleStatus;
 use App\Exceptions\TranslationException;
+use App\Jobs\TranslateKbArticle;
 use App\Models\KbArticle;
+use App\Models\KbArticleGroup;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -55,17 +57,18 @@ class AdminKbTranslateTest extends TestCase
         return '/api/v1/admin/kb/articles/'.($group ?? $this->group).'/translate';
     }
 
-    public function test_translate_creates_in_review_target(): void
+    public function test_translate_returns_202_and_row_ends_in_review_with_pending_cleared(): void
     {
         $this->source();
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertOk()
+            ->assertStatus(202)
             ->assertJsonPath('data.translations.en.question', '[en] Apa itu?')
             ->assertJsonPath('data.translations.en.answer', '[en] Ini jawapan.')
             ->assertJsonPath('data.translations.en.keywords', ['[en] kata', '[en] laluan'])
             ->assertJsonPath('data.translations.en.status', 'in_review')
-            ->assertJsonPath('data.translations.ms.status', 'approved');
+            ->assertJsonPath('data.translations.ms.status', 'approved')
+            ->assertJsonPath('data.pending_translations', []);
 
         $this->assertSame(KbArticleStatus::InReview, KbArticle::where('language', 'en')->firstOrFail()->status);
     }
@@ -82,7 +85,7 @@ class AdminKbTranslateTest extends TestCase
             'status' => KbArticleStatus::Draft->value,
         ]);
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertOk();
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
 
         $this->assertSame(1, KbArticle::where('language', 'en')->count());
         $this->assertSame('[en] Apa itu?', KbArticle::where('language', 'en')->firstOrFail()->question);
@@ -106,7 +109,7 @@ class AdminKbTranslateTest extends TestCase
         $this->assertSame('Keep me', KbArticle::where('language', 'en')->firstOrFail()->question);
     }
 
-    public function test_translator_failure_returns_502_and_writes_nothing(): void
+    public function test_translator_failure_records_failed_with_message_and_writes_no_row(): void
     {
         $this->source();
         $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
@@ -116,10 +119,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertStatus(502)
-            ->assertJsonPath('message', 'Translation server unreachable.');
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
 
+        $this->assertFailed('Translation server unreachable.');
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
@@ -147,7 +149,7 @@ class AdminKbTranslateTest extends TestCase
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
-    public function test_empty_translation_is_unprocessable_and_writes_nothing(): void
+    public function test_empty_translation_records_failed_and_writes_nothing(): void
     {
         $this->source();
         $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
@@ -157,9 +159,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Translation returned empty text.');
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
+
+        $this->assertFailed('Translation returned empty text.');
 
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
@@ -196,7 +198,7 @@ class AdminKbTranslateTest extends TestCase
         $this->source()->update(['keywords' => ['kata', '', '  ']]);
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertOk()
+            ->assertStatus(202)
             ->assertJsonPath('data.translations.en.keywords', ['[en] kata']);
     }
 
@@ -212,6 +214,67 @@ class AdminKbTranslateTest extends TestCase
         Sanctum::actingAs(User::factory()->for(Role::where('name', 'agent')->first())->create());
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertForbidden();
+    }
+
+    private function assertFailed(string $error, string $language = 'en'): void
+    {
+        $pending = KbArticleGroup::where('translation_group', $this->group)->firstOrFail()->pending_translations;
+
+        $this->assertEquals(['status' => 'failed', 'error' => $error], $pending[$language] ?? null);
+    }
+
+    public function test_second_translate_while_queued_is_409(): void
+    {
+        $this->source();
+        KbArticleGroup::where('translation_group', $this->group)->firstOrFail();
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued']);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'A translation to this language is already in progress.');
+
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
+    }
+
+    public function test_retry_after_failed_is_accepted(): void
+    {
+        $this->source();
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'failed', 'error' => 'Down.']);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(202)
+            ->assertJsonPath('data.pending_translations', []);
+
+        $this->assertSame('[en] Apa itu?', KbArticle::where('language', 'en')->firstOrFail()->question);
+    }
+
+    public function test_pending_languages_are_written_independently(): void
+    {
+        $this->source();
+        KbArticleGroup::setPending($this->group, 'ms', ['status' => 'queued']);
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'failed', 'error' => 'x']);
+        KbArticleGroup::clearPending($this->group, 'en');
+
+        $this->assertSame(['ms' => ['status' => 'queued']], KbArticleGroup::where('translation_group', $this->group)->firstOrFail()->pending_translations);
+    }
+
+    public function test_failed_hook_records_timeout(): void
+    {
+        $this->source();
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued']);
+
+        (new TranslateKbArticle($this->group, 'ms', 'en'))->failed(new \RuntimeException('timeout'));
+
+        $this->assertFailed('Translation timed out.');
+    }
+
+    public function test_group_payload_includes_empty_pending_object(): void
+    {
+        $this->source();
+
+        $this->getJson('/api/v1/admin/kb/articles')
+            ->assertOk()
+            ->assertJsonPath('data.0.pending_translations', []);
     }
 
     private function target(KbArticleStatus $status): KbArticle
@@ -249,7 +312,7 @@ class AdminKbTranslateTest extends TestCase
         $this->assertCount(0, $calls);
     }
 
-    public function test_target_approved_during_translation_is_not_overwritten(): void
+    public function test_target_approved_during_translation_is_not_overwritten_and_records_failed(): void
     {
         $this->source();
         $target = $this->target(KbArticleStatus::Draft);
@@ -267,8 +330,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(409);
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
 
+        $this->assertFailed('The target version is approved. Change its status first to replace it with a machine translation.');
         $fresh = $target->fresh();
         $this->assertSame(KbArticleStatus::Approved, $fresh->status);
         $this->assertSame('Keep me', $fresh->question);
@@ -288,9 +352,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertStatus(502)
-            ->assertJsonPath('message', 'Keyword failed.');
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
+
+        $this->assertFailed('Keyword failed.');
 
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
@@ -306,7 +370,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(502);
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
+
+        $this->assertFailed('Down.');
 
         $fresh = $target->fresh();
         $this->assertSame('Keep me', $fresh->question);
@@ -314,7 +380,7 @@ class AdminKbTranslateTest extends TestCase
         $this->assertSame(KbArticleStatus::Draft, $fresh->status);
     }
 
-    public function test_overlong_translated_question_is_unprocessable_and_writes_nothing(): void
+    public function test_overlong_translated_question_records_failed_and_writes_nothing(): void
     {
         $this->source();
         $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
@@ -324,9 +390,9 @@ class AdminKbTranslateTest extends TestCase
             }
         });
 
-        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Translated question is too long (max 500).');
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
+
+        $this->assertFailed('Translated question is too long (max 500).');
 
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
@@ -342,7 +408,7 @@ class AdminKbTranslateTest extends TestCase
         });
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
-            ->assertOk()
+            ->assertStatus(202)
             ->assertJsonPath('data.translations.en.keywords', ['Same']);
     }
 }

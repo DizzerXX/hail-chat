@@ -1405,11 +1405,16 @@ paths:
   /api/v1/admin/kb/articles/{translationGroup}/translate:
     post:
       tags: [Admin]
-      summary: Machine-translate one language version into the other
+      summary: Queue a machine translation of one language version into the other
       description: >-
-        Permission `kb.manage`. Translates the question, answer and keywords (at most 20) of the
-        source version and saves the target version as `in_review`, overwriting it unless it is
-        `approved`. Nothing is written on failure. Returns the group.
+        Permission `kb.manage`. Marks the target language `queued` in the group's
+        `pending_translations` and dispatches a background job, then returns 202 with the group.
+        The job translates the question, answer and keywords (at most 20) of the source version
+        and saves the target version as `in_review`, overwriting it unless it is `approved`, then
+        removes the `pending_translations` entry. If the translator fails, a translated field is
+        empty or too long, the target became approved meanwhile, or the job times out, the entry
+        becomes `{status: failed, error}` and nothing is written. A failed entry may be retried by
+        calling this endpoint again. Poll `GET /admin/kb/articles` to follow progress.
       operationId: adminTranslateKbArticleGroup
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1425,23 +1430,22 @@ paths:
                 source: { type: string, enum: [ms, en] }
                 target: { type: string, enum: [ms, en], description: Must differ from `source` }
       responses:
-        '200': { description: The group with the target version saved as in review }
-        '403': { description: Missing `kb.manage` }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: The target version is approved; change its status first }
-        '422':
-          description: >-
-            Either a validation error (`ValidationError` shape: bad `source`/`target`, or no
-            version in the source language, which includes an unknown group), or a plain
-            `{message}` when a translated field exceeds the Knowledge Base article field limits or comes back empty
-            ("Translation returned empty text."). Nothing is written.
+        '202':
+          description: "Translation queued; the group's `pending_translations[target]` is `{status: queued}`"
           content:
             application/json:
               schema:
-                oneOf:
-                  - { $ref: '#/components/schemas/ValidationError' }
-                  - { $ref: '#/components/schemas/Error' }
-        '502': { description: Translation server failure; nothing was written }
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/KbArticleGroup' }
+        '403': { description: Missing `kb.manage` }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "The target version is approved (change its status first), or a translation to the target language is already queued" }
+        '422':
+          description: Validation error (`ValidationError` shape; bad `source`/`target`, or no version in the source language, which includes an unknown group)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationError' }
         '503': { description: Translation is not configured (disabled, or method is none) }
 
   /api/v1/admin/kb/articles/{translationGroup}/documents:
@@ -2324,6 +2328,15 @@ components:
         inbox_id: { type: [integer, 'null'] }
         audience: { type: string, enum: [customer, agents] }
         reviewer_notes: { type: [string, 'null'] }
+        pending_translations:
+          type: object
+          description: Machine translations in flight or failed, keyed by target language. `{}` when none. A successful translation removes its entry.
+          additionalProperties:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, enum: [queued, failed] }
+              error: { type: string, description: Present when `status` is `failed` }
         translations:
           type: object
           properties:

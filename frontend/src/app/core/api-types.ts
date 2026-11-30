@@ -244,6 +244,8 @@ export interface KbTranslation {
   usage_count?: number;
 }
 
+export type PendingTranslation = { status: 'queued' } | { status: 'failed'; error: string };
+
 export interface KbArticleGroup {
   translation_group: string;
   category: { id: number; names: { ms?: string; en?: string } } | null;
@@ -251,6 +253,7 @@ export interface KbArticleGroup {
   inbox_id: number | null;
   audience: KbAudience;
   reviewer_notes: string | null;
+  pending_translations: Partial<Record<'ms' | 'en', PendingTranslation>>;
   translations: { ms: KbTranslation | null; en: KbTranslation | null };
   usage_count: number;
   updated_at: string;

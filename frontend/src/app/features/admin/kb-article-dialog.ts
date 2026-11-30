@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -11,10 +12,10 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
-import { firstValueFrom } from 'rxjs';
+import { EMPTY, Subscription, catchError, exhaustMap, firstValueFrom, take, takeWhile, timer } from 'rxjs';
 import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
-import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience } from '../../core/api-types';
+import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience, PendingTranslation } from '../../core/api-types';
 import { AdminApiService, KbArticleGroupPayload } from './admin-api.service';
 import { KbPreview } from './kb-preview';
 import { KB_STATUSES } from './kb-status';
@@ -106,12 +107,23 @@ const LANGUAGES = [
             </ng-template>
 
             <div class="dialog-form tab-body">
-              @if (canTranslate(language.code)) {
+              @if (pending()[language.code]?.status === 'queued') {
+                <p class="translating" data-testid="translating">
+                  <mat-icon>hourglass_top</mat-icon>
+                  Translating…
+                </p>
+              } @else if (failedError(language.code); as error) {
+                <p class="translate-error" data-testid="translate-error">{{ error }}</p>
+                <button matButton="outlined" type="button" data-testid="translate-retry" (click)="translateFrom(language.code)">
+                  <mat-icon>refresh</mat-icon>
+                  Retry
+                </button>
+              } @else if (canTranslate(language.code)) {
                 <button
                   matButton="outlined"
                   type="button"
                   data-testid="translate"
-                  [disabled]="translating()"
+                  [disabled]="submitting()"
                   (click)="translateFrom(language.code)"
                 >
                   <mat-icon>translate</mat-icon>
@@ -269,6 +281,17 @@ const LANGUAGES = [
       font-size: 11px;
       font-weight: 600;
     }
+    .translating,
+    .translate-error {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 13px;
+    }
+    .translate-error {
+      color: var(--mat-sys-error, #b3261e);
+    }
     .missing {
       margin-left: 6px;
       font-size: 16px;
@@ -284,6 +307,7 @@ export class KbArticleDialog implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   private readonly confirm = inject(ConfirmService);
   private readonly appConfig = inject(AppConfigService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly group = inject<KbArticleGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
@@ -325,17 +349,83 @@ export class KbArticleDialog implements OnInit {
   protected readonly busy = signal(false);
   protected readonly documents = signal<KbDocument[]>([]);
   protected readonly uploading = signal(false);
-  protected readonly translating = signal(false);
+  protected readonly submitting = signal(false);
+  protected readonly pending = signal<Partial<Record<'ms' | 'en', PendingTranslation>>>(
+    this.group?.pending_translations ?? {},
+  );
+  private poll: Subscription | null = null;
   // What the server holds, so the translate button follows saved state, not unsaved edits.
   private readonly saved = signal(this.group?.translations ?? null);
 
   async ngOnInit(): Promise<void> {
+    // A translation may already be in flight when the dialog opens.
+    this.startPolling();
     await Promise.all([
       this.appConfig.load(),
       this.loadCategories(),
       this.loadInboxes(),
       this.loadDocuments(),
     ]);
+  }
+
+  private hasQueued(): boolean {
+    return Object.values(this.pending()).some((entry) => entry?.status === 'queued');
+  }
+
+  protected failedError(language: 'ms' | 'en'): string | null {
+    const entry = this.pending()[language];
+
+    return entry?.status === 'failed' ? entry.error : null;
+  }
+
+  /** Every 3 s for up to 2 min while a language is queued; stops on close or destroy. */
+  private startPolling(): void {
+    if (!this.group || !this.hasQueued()) {
+      return;
+    }
+    const translationGroup = this.group.translation_group;
+
+    this.poll?.unsubscribe();
+    this.poll = timer(3000, 3000)
+      .pipe(
+        take(40),
+        takeWhile(() => this.hasQueued()),
+        exhaustMap(() => this.api.kbArticleGroups().pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ data }) => {
+        const fresh = data.find((entry) => entry.translation_group === translationGroup);
+        this.applyPending(fresh?.pending_translations ?? {}, fresh?.translations ?? null);
+      });
+  }
+
+  /** A language that left the queue without failing finished: show its saved version. */
+  private applyPending(
+    next: Partial<Record<'ms' | 'en', PendingTranslation>>,
+    translations: KbArticleGroup['translations'] | null,
+  ): void {
+    const previous = this.pending();
+    this.pending.set(next);
+
+    for (const language of LANGUAGES.map((entry) => entry.code)) {
+      const translation = translations?.[language] ?? null;
+
+      if (previous[language]?.status === 'queued' && next[language] === undefined && translation) {
+        this.forms[language] = {
+          enabled: true,
+          question: translation.question,
+          answer: translation.answer,
+          keywords: translation.keywords,
+          status: translation.status,
+        };
+        this.saved.set(translations);
+        this.snackBar.open(
+          `Translated into ${this.label(language)}. Saved as In review; check it before approving.`,
+          'Dismiss',
+          { duration: 5000 },
+        );
+      }
+    }
   }
 
   protected otherLabel(language: 'ms' | 'en'): string {
@@ -388,34 +478,21 @@ export class KbArticleDialog implements OnInit {
       return;
     }
 
-    this.translating.set(true);
+    this.submitting.set(true);
     try {
       const { data } = await firstValueFrom(
         this.api.translateKbArticleGroup(this.group.translation_group, source, language),
       );
-      const translation = data.translations[language];
-
-      if (translation) {
-        this.forms[language] = {
-          enabled: true,
-          question: translation.question,
-          answer: translation.answer,
-          keywords: translation.keywords,
-          status: translation.status,
-        };
-        this.saved.set(data.translations);
-      }
-      this.snackBar.open(
-        `Translated from ${this.label(source)}. Saved as In review; check it before approving.`,
-        'Dismiss',
-        { duration: 5000 },
-      );
+      // With a sync queue the job has already finished; applyPending handles both.
+      this.pending.update((current) => ({ ...current, [language]: { status: 'queued' } }));
+      this.applyPending(data.pending_translations ?? {}, data.translations);
+      this.startPolling();
     } catch (error) {
       const message =
         (error as { error?: { message?: string } }).error?.message ?? 'Translation failed.';
       this.snackBar.open(message, 'Dismiss', { duration: 5000 });
     } finally {
-      this.translating.set(false);
+      this.submitting.set(false);
     }
   }
 

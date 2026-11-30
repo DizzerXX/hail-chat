@@ -27,6 +27,7 @@ describe('KbArticles', () => {
           slug: 'reset',
           inbox_id: null,
           reviewer_notes: null,
+          pending_translations: {},
           translations: { ms: null, en: null },
           usage_count: 0,
           updated_at: '2026-07-09T00:00:00Z',
@@ -57,6 +58,7 @@ describe('KbArticles', () => {
       slug: id,
       inbox_id,
       reviewer_notes: null,
+      pending_translations: {},
       translations: { ms: null, en: null },
       usage_count: 0,
       updated_at: '2026-07-09T00:00:00Z',
@@ -107,6 +109,7 @@ describe('KbArticles', () => {
       inbox_id: null,
       audience,
       reviewer_notes: null,
+      pending_translations: {},
       translations: { ms: { question: id, answer: 'a', keywords: [], status: 'approved' }, en: null },
       usage_count: 0,
       updated_at: '2026-07-09T00:00:00Z',
@@ -131,5 +134,46 @@ describe('KbArticles', () => {
     expect(req.request.params.get('audience')).toBe('agents');
     req.flush({ data: [group('g-2', 'agents')] });
     await reloading;
+  });
+
+  it('shows a Translating chip only on rows with a queued translation', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [KbArticles],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideAnimationsAsync()],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(KbArticles);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+
+    const group = (id: string, pending: object) => ({
+      translation_group: id,
+      category: null,
+      slug: id,
+      inbox_id: null,
+      audience: 'customer',
+      reviewer_notes: null,
+      pending_translations: pending,
+      translations: { ms: { question: id, answer: 'a', keywords: [], status: 'approved' }, en: null },
+      usage_count: 0,
+      updated_at: '2026-07-09T00:00:00Z',
+    });
+
+    http.expectOne((r) => r.url.endsWith('/kb/categories')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/kb/articles/inboxes')).flush({ data: [] });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
+      data: [
+        group('g-1', { en: { status: 'queued' } }),
+        group('g-2', { en: { status: 'failed', error: 'x' } }),
+        group('g-3', {}),
+      ],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="translating-chip"]');
+    expect(chips.length).toBe(1);
+    expect(chips[0].closest('tr')?.textContent).toContain('g-1');
   });
 });

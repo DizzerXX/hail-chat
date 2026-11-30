@@ -90,6 +90,9 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
           <th mat-header-cell *matHeaderCellDef>Question</th>
           <td mat-cell *matCellDef="let group">
             {{ group.translations.ms?.question || group.translations.en?.question }}
+            @if (isTranslating(group)) {
+              <mat-chip class="agents-chip" data-testid="translating-chip">Translating</mat-chip>
+            }
             @if (group.audience === 'agents') {
               <mat-chip class="agents-chip" data-testid="agents-only-chip">Agents only</mat-chip>
             }
@@ -181,6 +184,10 @@ export class KbArticles implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.loadCategories(), this.loadInboxes(), this.reload()]);
+  }
+
+  protected isTranslating(group: KbArticleGroup): boolean {
+    return Object.values(group.pending_translations ?? {}).some((entry) => entry?.status === 'queued');
   }
 
   protected categoryName(category: { names: { ms?: string; en?: string } }): string {

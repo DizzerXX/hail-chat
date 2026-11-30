@@ -25,6 +25,41 @@ class KbArticleGroup extends Model
         'reviewer_notes',
     ];
 
+    protected $casts = [
+        'pending_translations' => 'array',
+    ];
+
+    /**
+     * Atomically set one language's pending entry. A jsonb_set update, so two
+     * languages queued at once never overwrite each other's keys.
+     *
+     * @param  array<string, string>  $entry
+     */
+    public static function setPending(string $translationGroup, string $language, array $entry): void
+    {
+        DB::update(
+            'update kb_article_groups set pending_translations = jsonb_set(pending_translations, ARRAY[?]::text[], ?::jsonb, true) where translation_group = ?',
+            [$language, json_encode($entry), $translationGroup],
+        );
+    }
+
+    public static function clearPending(string $translationGroup, string $language): void
+    {
+        DB::update(
+            'update kb_article_groups set pending_translations = pending_translations - ? where translation_group = ?',
+            [$language, $translationGroup],
+        );
+    }
+
+    /** Mark a language queued unless it already is. False means it was already queued. */
+    public static function markQueued(string $translationGroup, string $language): bool
+    {
+        return DB::update(
+            "update kb_article_groups set pending_translations = jsonb_set(pending_translations, ARRAY[?]::text[], '{\"status\":\"queued\"}'::jsonb, true) where translation_group = ? and coalesce(pending_translations -> ? ->> 'status', '') <> 'queued'",
+            [$language, $translationGroup, $language],
+        ) === 1;
+    }
+
     public function articles(): HasMany
     {
         return $this->hasMany(KbArticle::class, 'translation_group', 'translation_group');

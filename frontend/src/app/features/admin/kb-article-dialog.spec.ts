@@ -33,6 +33,7 @@ interface KbArticleDialogInternals {
   removeDocument: (doc: { id: number; version: number }) => Promise<void>;
   canTranslate: (language: 'ms' | 'en') => boolean;
   translateFrom: (language: 'ms' | 'en') => Promise<void>;
+  pending: () => { en?: unknown };
 }
 
 const group: KbArticleGroup = {
@@ -42,6 +43,7 @@ const group: KbArticleGroup = {
   inbox_id: null,
   audience: 'customer',
   reviewer_notes: null,
+  pending_translations: {},
   translations: {
     ms: {
       id: 1,
@@ -339,34 +341,106 @@ describe('KbArticleDialog', () => {
       expect(dialog.canTranslate('en')).toBe(false);
     });
 
-    it('translate button fills target fields and shows in_review', async () => {
-      const dialog = await makeDialog(group);
-      const http = TestBed.inject(HttpTestingController);
-      const open$ = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
-      enable(true);
+    it('translate queues the job, shows Translating and fills the form when the poll finds it done', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const dialog = await makeDialog(group);
+        const http = TestBed.inject(HttpTestingController);
+        enable(true);
 
-      const translating = dialog.translateFrom('en');
-      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles/g-1/translate'));
-      expect(req.request.body).toEqual({ source: 'ms', target: 'en' });
-      req.flush({
-        data: {
-          ...group,
-          translations: {
-            ...group.translations,
-            en: { id: 2, question: '[en] Q', answer: '[en] A', keywords: ['[en] k'], status: 'in_review', usage_count: 0 },
-          },
-        },
-      });
-      await translating;
+        const translating = dialog.translateFrom('en');
+        const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles/g-1/translate'));
+        expect(req.request.body).toEqual({ source: 'ms', target: 'en' });
+        req.flush({ data: { ...group, pending_translations: { en: { status: 'queued' } } } }, { status: 202, statusText: 'Accepted' });
+        await translating;
 
-      expect(dialog.forms.en).toEqual({
-        enabled: true,
-        question: '[en] Q',
-        answer: '[en] A',
-        keywords: ['[en] k'],
-        status: 'in_review',
-      });
-      expect(open$).toHaveBeenCalled();
+        expect(dialog.pending().en).toEqual({ status: 'queued' });
+        expect(dialog.forms.en.enabled).toBe(false);
+
+        // Still queued after the first tick: keeps polling.
+        await vi.advanceTimersByTimeAsync(3000);
+        http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
+          data: [{ ...group, pending_translations: { en: { status: 'queued' } } }],
+        });
+        expect(dialog.pending().en).toEqual({ status: 'queued' });
+
+        await vi.advanceTimersByTimeAsync(3000);
+        http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
+          data: [
+            {
+              ...group,
+              translations: {
+                ...group.translations,
+                en: { id: 2, question: '[en] Q', answer: '[en] A', keywords: ['[en] k'], status: 'in_review', usage_count: 0 },
+              },
+            },
+          ],
+        });
+
+        expect(dialog.pending()).toEqual({});
+        expect(dialog.forms.en).toEqual({
+          enabled: true,
+          question: '[en] Q',
+          answer: '[en] A',
+          keywords: ['[en] k'],
+          status: 'in_review',
+        });
+
+        // Nothing queued any more: no further polling.
+        await vi.advanceTimersByTimeAsync(9000);
+        http.expectNone((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('dialog polls while queued and shows retry on failed', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const dialog = await makeDialog({ ...group, pending_translations: { en: { status: 'queued' } } });
+        const http = TestBed.inject(HttpTestingController);
+        enable(true);
+
+        await vi.advanceTimersByTimeAsync(3000);
+        http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
+          data: [{ ...group, pending_translations: { en: { status: 'failed', error: 'Translation server unreachable.' } } }],
+        });
+
+        expect(dialog.pending().en).toEqual({ status: 'failed', error: 'Translation server unreachable.' });
+        await vi.advanceTimersByTimeAsync(9000);
+        http.expectNone((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
+
+        // Retry posts the translate request again.
+        const retry = dialog.translateFrom('en');
+        http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles/g-1/translate')).flush(
+          { data: { ...group, pending_translations: { en: { status: 'queued' } } } },
+          { status: 202, statusText: 'Accepted' },
+        );
+        await retry;
+        expect(dialog.pending().en).toEqual({ status: 'queued' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops polling after two minutes', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        await makeDialog({ ...group, pending_translations: { en: { status: 'queued' } } });
+        const http = TestBed.inject(HttpTestingController);
+
+        for (let i = 0; i < 40; i++) {
+          await vi.advanceTimersByTimeAsync(3000);
+          http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
+            data: [{ ...group, pending_translations: { en: { status: 'queued' } } }],
+          });
+        }
+
+        await vi.advanceTimersByTimeAsync(9000);
+        http.expectNone((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('asks before overwriting unsaved edits and stops when declined', async () => {
@@ -384,8 +458,7 @@ describe('KbArticleDialog', () => {
     });
 
     it.each([
-      [409, 'Change the status first.'],
-      [502, 'Translation server down.'],
+      [409, 'A translation to this language is already in progress.'],
       [503, 'Translation is not configured.'],
     ])('shows the %i message and leaves the form alone', async (status, message) => {
       const dialog = await makeDialog(group);
