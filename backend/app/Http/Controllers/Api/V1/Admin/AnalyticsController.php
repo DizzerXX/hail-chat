@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Enums\ConversationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
-use App\Models\FaqQuery;
+use App\Models\KbQuery;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +34,7 @@ class AnalyticsController extends Controller
             'to' => $to->toDateString(),
             'conversations_per_day' => $this->conversationsPerDay($from, $to),
             'avg_handle_seconds' => $this->averageHandleSeconds($from, $to),
-            'faq' => $this->faqStats($from, $to),
+            'kb' => $this->kbStats($from, $to),
             'totals' => $this->totals($from, $to),
             'per_agent' => $this->perAgent($from, $to),
             'top_missed_queries' => $this->topMissedQueries($from, $to),
@@ -73,10 +73,10 @@ class AnalyticsController extends Controller
     /**
      * @return array{queries: int, hits: int, hit_rate: float|null}
      */
-    private function faqStats(CarbonImmutable $from, CarbonImmutable $to): array
+    private function kbStats(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $stats = FaqQuery::whereBetween('created_at', [$from, $to])
-            ->selectRaw('count(*) as total, count(matched_faq_id) as matched')
+        $stats = KbQuery::whereBetween('created_at', [$from, $to])
+            ->selectRaw('count(*) as total, count(matched_kb_article_id) as matched')
             ->first();
 
         $total = (int) $stats->total;
@@ -144,7 +144,7 @@ class AnalyticsController extends Controller
      */
     private function topMissedQueries(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        return FaqQuery::whereNull('matched_faq_id')
+        return KbQuery::whereNull('matched_kb_article_id')
             ->whereBetween('created_at', [$from, $to])
             ->selectRaw('query_text as query, count(*) as count')
             ->groupBy('query_text')

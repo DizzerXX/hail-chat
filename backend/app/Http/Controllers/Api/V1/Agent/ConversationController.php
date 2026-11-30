@@ -11,14 +11,14 @@ use App\Http\Requests\SendMessageRequest;
 use App\Http\Requests\StoreAttachmentRequest;
 use App\Http\Requests\TypingRequest;
 use App\Http\Resources\ConversationResource;
-use App\Http\Resources\FaqResource;
+use App\Http\Resources\KbArticleResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Agent;
 use App\Models\Conversation;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Team;
 use App\Services\ConversationService;
-use App\Services\Faq\FaqMatcher;
+use App\Services\Kb\KbMatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -91,7 +91,7 @@ class ConversationController extends Controller
         $request->attributes->set('agent_conversation_view', true);
 
         return ConversationResource::make(
-            $conversation->load(['inbox', 'assignedAgent', 'team', 'messages.agent', 'messages.attachments', 'events', 'viewedFaqs'])
+            $conversation->load(['inbox', 'assignedAgent', 'team', 'messages.agent', 'messages.attachments', 'events', 'viewedKbArticles'])
         );
     }
 
@@ -227,7 +227,7 @@ class ConversationController extends Controller
     }
 
     /** KB articles worth offering for the visitor's opening message. Read-only. */
-    public function faqSuggestions(Request $request, Conversation $conversation, FaqMatcher $matcher): AnonymousResourceCollection
+    public function kbSuggestions(Request $request, Conversation $conversation, KbMatcher $matcher): AnonymousResourceCollection
     {
         $this->authorizeView($request, $conversation);
 
@@ -236,18 +236,18 @@ class ConversationController extends Controller
             ->orderBy('id')
             ->first();
 
-        $faqs = $first === null
+        $articles = $first === null
             ? collect()
             : $matcher->suggest($first->body, $conversation->language, $conversation->inbox);
 
-        return FaqResource::collection($faqs);
+        return KbArticleResource::collection($articles);
     }
 
     /**
      * Searchable KB for the conversation on screen: its language and inbox,
      * gated by the same rule as opening the conversation.
      */
-    public function faqs(Request $request, Conversation $conversation): AnonymousResourceCollection
+    public function kbArticles(Request $request, Conversation $conversation): AnonymousResourceCollection
     {
         $this->authorizeView($request, $conversation);
 
@@ -258,7 +258,7 @@ class ConversationController extends Controller
 
         $search = $validated['search'] ?? null;
 
-        $faqs = Faq::query()
+        $articles = KbArticle::query()
             ->visibleTo($conversation->inbox)
             ->language($conversation->language)
             ->when(isset($validated['category_id']), fn ($q) => $q->whereHas(
@@ -279,21 +279,21 @@ class ConversationController extends Controller
             ->limit(50)
             ->get();
 
-        return FaqResource::collection($faqs);
+        return KbArticleResource::collection($articles);
     }
 
     /** An agent used this article in the conversation: bump its usage count. */
-    public function faqUsed(Request $request, Conversation $conversation, Faq $faq): Response
+    public function kbUsed(Request $request, Conversation $conversation, KbArticle $article): Response
     {
         $this->authorizeView($request, $conversation);
 
-        // Same visibility as the list: fails closed for a null group or an unapproved FAQ.
+        // Same visibility as the list: fails closed for a null group or an unapproved KB article.
         abort_unless(
-            Faq::query()->visibleTo($conversation->inbox)->whereKey($faq->id)->exists(),
+            KbArticle::query()->visibleTo($conversation->inbox)->whereKey($article->id)->exists(),
             404,
         );
 
-        $faq->increment('usage_count');
+        $article->increment('usage_count');
 
         return response()->noContent();
     }

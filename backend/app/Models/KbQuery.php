@@ -6,9 +6,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class FaqQuery extends Model
+class KbQuery extends Model
 {
-    /** @use HasFactory<\Database\Factories\FaqQueryFactory> */
+    /** @use HasFactory<\Database\Factories\KbQueryFactory> */
     use HasFactory;
 
     public const UPDATED_AT = null;
@@ -17,7 +17,7 @@ class FaqQuery extends Model
         'conversation_id',
         'query_text',
         'language',
-        'matched_faq_id',
+        'matched_kb_article_id',
     ];
 
     public function conversation(): BelongsTo
@@ -25,13 +25,13 @@ class FaqQuery extends Model
         return $this->belongsTo(Conversation::class);
     }
 
-    public function matchedFaq(): BelongsTo
+    public function matchedArticle(): BelongsTo
     {
-        return $this->belongsTo(Faq::class, 'matched_faq_id');
+        return $this->belongsTo(KbArticle::class, 'matched_kb_article_id');
     }
 
     public function isMiss(): bool
     {
-        return $this->matched_faq_id === null;
+        return $this->matched_kb_article_id === null;
     }
 }

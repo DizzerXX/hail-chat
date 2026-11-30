@@ -101,17 +101,17 @@ class Conversation extends Model
         return $this->hasMany(Message::class)->orderBy('id');
     }
 
-    public function faqQueries(): HasMany
+    public function kbQueries(): HasMany
     {
-        return $this->hasMany(FaqQuery::class);
+        return $this->hasMany(KbQuery::class);
     }
 
-    /** FAQs the visitor opened on the widget before chatting, in the order they were opened. */
-    public function viewedFaqs(): BelongsToMany
+    /** articles the visitor opened on the widget before chatting, in the order they were opened. */
+    public function viewedKbArticles(): BelongsToMany
     {
-        return $this->belongsToMany(Faq::class, 'conversation_faq_views')
+        return $this->belongsToMany(KbArticle::class, 'conversation_kb_views')
             ->withPivot('viewed_at')
-            ->orderBy('conversation_faq_views.viewed_at');
+            ->orderBy('conversation_kb_views.viewed_at');
     }
 
     /** Handling audit trail (accepted / transferred / abandoned / closed …). */

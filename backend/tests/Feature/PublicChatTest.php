@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ConversationStatus;
 use App\Models\Conversation;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Inbox;
 use App\Models\RoutingRule;
 use App\Models\Team;
@@ -23,10 +23,10 @@ class PublicChatTest extends TestCase
         return "/api/v1/public/inboxes/{$inbox->slug}/conversations";
     }
 
-    public function test_start_creates_conversation_and_bot_answers_on_faq_hit(): void
+    public function test_start_creates_conversation_and_bot_answers_on_kb_article_hit(): void
     {
         $inbox = Inbox::factory()->create();
-        $faq = Faq::factory()->create([
+        $article = KbArticle::factory()->create([
             'keywords' => ['kata laluan', 'lupa'],
             'answer' => 'Klik "Lupa kata laluan" pada halaman log masuk.',
         ]);
@@ -41,11 +41,11 @@ class PublicChatTest extends TestCase
             ->assertJsonPath('data.visitor.name', 'Ahmad')
             ->assertJsonCount(2, 'data.messages')
             ->assertJsonPath('data.messages.1.sender_type', 'bot')
-            ->assertJsonPath('data.messages.1.body', $faq->answer)
-            ->assertJsonPath('data.messages.1.meta.faq_id', $faq->id);
+            ->assertJsonPath('data.messages.1.body', $article->answer)
+            ->assertJsonPath('data.messages.1.meta.kb_article_id', $article->id);
 
-        $this->assertSame(1, $faq->fresh()->usage_count);
-        $this->assertDatabaseHas('faq_queries', ['matched_faq_id' => $faq->id]);
+        $this->assertSame(1, $article->fresh()->usage_count);
+        $this->assertDatabaseHas('kb_queries', ['matched_kb_article_id' => $article->id]);
     }
 
     public function test_start_escalates_to_queue_when_bot_misses(): void
@@ -58,20 +58,20 @@ class PublicChatTest extends TestCase
 
         $response->assertCreated()->assertJsonPath('data.status', 'awaiting_acceptance');
 
-        $this->assertDatabaseHas('faq_queries', ['matched_faq_id' => null]);
+        $this->assertDatabaseHas('kb_queries', ['matched_kb_article_id' => null]);
     }
 
     public function test_start_skips_bot_when_disabled(): void
     {
         $inbox = Inbox::factory()->create(['bot_enabled' => false]);
-        Faq::factory()->create(['keywords' => ['kata laluan']]);
+        KbArticle::factory()->create(['keywords' => ['kata laluan']]);
 
         $response = $this->postJson($this->startEndpoint($inbox), [
             'message' => 'kata laluan',
         ]);
 
         $response->assertCreated()->assertJsonPath('data.status', 'awaiting_acceptance');
-        $this->assertDatabaseCount('faq_queries', 0);
+        $this->assertDatabaseCount('kb_queries', 0);
     }
 
     public function test_start_applies_routing_rules_on_escalation(): void
@@ -91,10 +91,10 @@ class PublicChatTest extends TestCase
         $response->assertCreated()->assertJsonPath('data.team.id', $team->id);
     }
 
-    public function test_english_fallback_answers_when_no_bm_faq_matches(): void
+    public function test_english_fallback_answers_when_no_bm_kb_article_matches(): void
     {
         $inbox = Inbox::factory()->create();
-        $english = Faq::factory()->english()->create([
+        $english = KbArticle::factory()->english()->create([
             'keywords' => ['pricing'],
             'answer' => 'See the pricing page.',
         ]);

@@ -6,14 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One uploaded version of the document attached to an FAQ group. The highest
+ * One uploaded version of the document attached to an KB article group. The highest
  * version of a group is the current one; its `uuid` is the public download key.
  */
-class FaqDocument extends Model
+class KbDocument extends Model
 {
     protected $fillable = [
         'uuid',
-        'faq_group_id',
+        'kb_article_group_id',
         'version',
         'disk',
         'path',
@@ -33,7 +33,7 @@ class FaqDocument extends Model
 
     public function group(): BelongsTo
     {
-        return $this->belongsTo(FaqGroup::class, 'faq_group_id');
+        return $this->belongsTo(KbArticleGroup::class, 'kb_article_group_id');
     }
 
     public function uploader(): BelongsTo

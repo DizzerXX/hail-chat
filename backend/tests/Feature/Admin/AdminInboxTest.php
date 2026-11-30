@@ -3,7 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Conversation;
-use App\Models\FaqGroup;
+use App\Models\KbArticleGroup;
 use App\Models\Inbox;
 use App\Models\Role;
 use App\Models\Team;
@@ -93,17 +93,17 @@ class AdminInboxTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('slug');
     }
 
-    public function test_inbox_with_scoped_faqs_cannot_be_deleted(): void
+    public function test_inbox_with_scoped_kb_articles_cannot_be_deleted(): void
     {
         $inbox = Inbox::factory()->create();
-        $group = FaqGroup::factory()->create(['inbox_id' => $inbox->id]);
+        $group = KbArticleGroup::factory()->create(['inbox_id' => $inbox->id]);
 
         $this->deleteJson("/api/v1/admin/inboxes/{$inbox->id}")
             ->assertStatus(409)
-            ->assertJsonPath('message', 'This inbox has FAQs scoped to it; move or delete them first.');
+            ->assertJsonPath('message', 'This inbox has articles scoped to it; move or delete them first.');
 
         $this->assertDatabaseHas('inboxes', ['id' => $inbox->id]);
-        $this->assertDatabaseHas('faq_groups', ['id' => $group->id, 'inbox_id' => $inbox->id]);
+        $this->assertDatabaseHas('kb_article_groups', ['id' => $group->id, 'inbox_id' => $inbox->id]);
     }
 
     public function test_inbox_with_conversations_cannot_be_deleted(): void

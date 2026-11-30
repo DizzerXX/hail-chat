@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-enum FaqStatus: string
+enum KbArticleStatus: string
 {
     case Draft = 'draft';
     case InReview = 'in_review';

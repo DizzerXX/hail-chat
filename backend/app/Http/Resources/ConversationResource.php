@@ -49,7 +49,7 @@ class ConversationResource extends JsonResource
                 'name' => $this->team->name,
             ]),
             // Search terms are agent-only (below); never echoed in the public meta.
-            'meta' => $this->meta === null ? null : Arr::except($this->meta, ['faq_searches']),
+            'meta' => $this->meta === null ? null : Arr::except($this->meta, ['kb_searches']),
             // Queue position + wait estimate + agent presence, computed only for
             // the widget path (the public controller opts in) so agent list views
             // don't pay for it. Merged so all three appear as top-level fields.
@@ -63,13 +63,13 @@ class ConversationResource extends JsonResource
             'messages' => MessageResource::collection($this->whenLoaded('messages')),
             // Handling audit trail — agent-facing only; the relation is loaded
             // exclusively by the agent conversation endpoint, never the public one.
-            // What the visitor read/searched on the FAQ screen before chatting —
+            // What the visitor read/searched on the KB article screen before chatting —
             // only when the agent single-conversation view opts in, so public
             // routes, webhook payloads and broadcasts never carry them.
             ...($request->attributes->get('agent_conversation_view') ? [
-                'viewed_faqs' => $this->whenLoaded('viewedFaqs', fn () => $this->viewedFaqs
-                    ->map(fn ($faq) => ['id' => $faq->id, 'question' => $faq->question, 'answer' => $faq->answer])->values()),
-                'faq_searches' => $this->meta['faq_searches'] ?? [],
+                'viewed_kb_articles' => $this->whenLoaded('viewedKbArticles', fn () => $this->viewedKbArticles
+                    ->map(fn ($article) => ['id' => $article->id, 'question' => $article->question, 'answer' => $article->answer])->values()),
+                'kb_searches' => $this->meta['kb_searches'] ?? [],
             ] : []),
             'activity' => $this->whenLoaded('events', fn () => $this->events->map(fn ($event) => [
                 'type' => $event->type,

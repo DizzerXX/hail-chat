@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Enums\AgentStatus;
-use App\Enums\FaqStatus;
+use App\Enums\KbArticleStatus;
 use App\Models\Agent;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Inbox;
 use App\Models\Role;
 use App\Models\Team;
@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  */
 class DevSeeder extends Seeder
 {
-    private const FAQS = [
+    private const ARTICLES = [
         [
             'keywords_ms' => ['kata laluan', 'tetapkan semula', 'lupa'],
             'question_ms' => 'Bagaimana saya menetapkan semula kata laluan saya?',
@@ -97,18 +97,18 @@ class DevSeeder extends Seeder
 
         $agent->teams()->syncWithoutDetaching([$team->id]);
 
-        foreach (self::FAQS as $faq) {
-            $existing = Faq::where('question', $faq['question_ms'])->first();
+        foreach (self::ARTICLES as $article) {
+            $existing = KbArticle::where('question', $article['question_ms'])->first();
             $group = $existing?->translation_group ?? (string) Str::uuid();
 
-            Faq::updateOrCreate(
+            KbArticle::updateOrCreate(
                 ['translation_group' => $group, 'language' => 'ms'],
-                ['question' => $faq['question_ms'], 'answer' => $faq['answer_ms'], 'keywords' => $faq['keywords_ms'], 'status' => FaqStatus::Approved],
+                ['question' => $article['question_ms'], 'answer' => $article['answer_ms'], 'keywords' => $article['keywords_ms'], 'status' => KbArticleStatus::Approved],
             );
 
-            Faq::updateOrCreate(
+            KbArticle::updateOrCreate(
                 ['translation_group' => $group, 'language' => 'en'],
-                ['question' => $faq['question_en'], 'answer' => $faq['answer_en'], 'keywords' => $faq['keywords_en'], 'status' => FaqStatus::Approved],
+                ['question' => $article['question_en'], 'answer' => $article['answer_en'], 'keywords' => $article['keywords_en'], 'status' => KbArticleStatus::Approved],
             );
         }
     }

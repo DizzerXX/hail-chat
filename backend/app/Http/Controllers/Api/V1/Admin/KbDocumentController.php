@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\FaqDocument;
-use App\Models\FaqGroup;
+use App\Models\KbDocument;
+use App\Models\KbArticleGroup;
 use App\Rules\NotInfected;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,14 +13,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-class FaqDocumentController extends Controller
+class KbDocumentController extends Controller
 {
     public function index(string $translationGroup): JsonResponse
     {
         $group = $this->group($translationGroup);
 
         return response()->json([
-            'data' => $group->documents()->get()->map(fn (FaqDocument $d) => $this->payload($d))->values(),
+            'data' => $group->documents()->get()->map(fn (KbDocument $d) => $this->payload($d))->values(),
         ]);
     }
 
@@ -43,7 +43,7 @@ class FaqDocumentController extends Controller
         // The extension comes from the content, never from the client's filename.
         $extension = strtolower($file->guessExtension());
         $disk = config('attachments.disk');
-        $path = "faq-documents/{$group->translation_group}/{$uuid}.{$extension}";
+        $path = "kb-documents/{$group->translation_group}/{$uuid}.{$extension}";
 
         $stored = Storage::disk($disk)->putFileAs(dirname($path), $file, basename($path));
 
@@ -52,7 +52,7 @@ class FaqDocumentController extends Controller
         try {
             $document = DB::transaction(function () use ($group, $uuid, $disk, $path, $file, $request) {
                 // Serialise concurrent uploads for the group so max + 1 is stable.
-                FaqGroup::whereKey($group->getKey())->lockForUpdate()->first();
+                KbArticleGroup::whereKey($group->getKey())->lockForUpdate()->first();
 
                 return $group->documents()->create([
                     'uuid' => $uuid,
@@ -74,25 +74,25 @@ class FaqDocumentController extends Controller
         return response()->json(['data' => $this->payload($document)], 201);
     }
 
-    public function destroy(string $translationGroup, FaqDocument $faqDocument): Response
+    public function destroy(string $translationGroup, KbDocument $kbDocument): Response
     {
         $group = $this->group($translationGroup);
 
-        abort_unless($faqDocument->faq_group_id === $group->getKey(), 404);
+        abort_unless($kbDocument->kb_article_group_id === $group->getKey(), 404);
 
-        $faqDocument->delete();
-        Storage::disk($faqDocument->disk)->delete($faqDocument->path);
+        $kbDocument->delete();
+        Storage::disk($kbDocument->disk)->delete($kbDocument->path);
 
         return response()->noContent();
     }
 
-    private function group(string $translationGroup): FaqGroup
+    private function group(string $translationGroup): KbArticleGroup
     {
-        return FaqGroup::where('translation_group', $translationGroup)->firstOrFail();
+        return KbArticleGroup::where('translation_group', $translationGroup)->firstOrFail();
     }
 
     /** @return array<string, mixed> */
-    private function payload(FaqDocument $document): array
+    private function payload(KbDocument $document): array
     {
         return [
             'id' => $document->id,

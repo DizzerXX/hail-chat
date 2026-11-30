@@ -8,7 +8,7 @@ use App\Enums\ConversationStatus;
 use App\Enums\SenderType;
 use App\Models\Agent;
 use App\Models\Conversation;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Inbox;
 use App\Models\Message;
 use App\Models\RoutingRule;
@@ -67,26 +67,26 @@ class DomainSchemaTest extends TestCase
         $this->assertDatabaseCount('conversations', 2);
     }
 
-    public function test_faq_language_scope_and_translation_grouping(): void
+    public function test_kb_article_language_scope_and_translation_grouping(): void
     {
-        $ms = Faq::factory()->create(['question' => 'Bagaimana saya menetapkan semula kata laluan?']);
-        $en = Faq::factory()->english()->inGroup($ms->translation_group)->create([
+        $ms = KbArticle::factory()->create(['question' => 'Bagaimana saya menetapkan semula kata laluan?']);
+        $en = KbArticle::factory()->english()->inGroup($ms->translation_group)->create([
             'question' => 'How do I reset my password?',
         ]);
-        Faq::factory()->create();
+        KbArticle::factory()->create();
 
-        $this->assertCount(2, Faq::language('ms')->get());
-        $this->assertCount(1, Faq::language('en')->get());
+        $this->assertCount(2, KbArticle::language('ms')->get());
+        $this->assertCount(1, KbArticle::language('en')->get());
         $this->assertTrue($ms->translations()->get()->contains($en));
     }
 
-    public function test_faq_translation_group_is_unique_per_language(): void
+    public function test_kb_article_translation_group_is_unique_per_language(): void
     {
-        $ms = Faq::factory()->create();
+        $ms = KbArticle::factory()->create();
 
         $this->expectException(QueryException::class);
 
-        Faq::factory()->inGroup($ms->translation_group)->create();
+        KbArticle::factory()->inGroup($ms->translation_group)->create();
     }
 
     public function test_routing_rule_rejects_zero_targets(): void
@@ -128,6 +128,6 @@ class DomainSchemaTest extends TestCase
 
         $this->assertNotEmpty($webhook->secret);
         $this->assertTrue($webhook->subscribesTo(\App\Enums\WebhookEvent::ConversationStarted));
-        $this->assertFalse($webhook->subscribesTo(\App\Enums\WebhookEvent::FaqMissed));
+        $this->assertFalse($webhook->subscribesTo(\App\Enums\WebhookEvent::KbMissed));
     }
 }

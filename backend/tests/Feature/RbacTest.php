@@ -16,13 +16,13 @@ class RbacTest extends TestCase
 
     public function test_user_resolves_permissions_through_role(): void
     {
-        $permission = Permission::factory()->create(['name' => 'faqs.manage']);
+        $permission = Permission::factory()->create(['name' => 'kb.manage']);
         $role = Role::factory()->create();
         $role->permissions()->attach($permission);
 
         $user = User::factory()->for($role)->create();
 
-        $this->assertTrue($user->hasPermission('faqs.manage'));
+        $this->assertTrue($user->hasPermission('kb.manage'));
         $this->assertFalse($user->hasPermission('webhooks.manage'));
     }
 
@@ -38,15 +38,15 @@ class RbacTest extends TestCase
         $this->assertTrue($supervisor->permissions->pluck('name')->contains('conversations.view_all'));
         $this->assertFalse($supervisor->permissions->pluck('name')->contains('webhooks.manage'));
         $this->assertTrue($agent->permissions->pluck('name')->contains('messages.send'));
-        $this->assertFalse($agent->permissions->pluck('name')->contains('faqs.manage'));
+        $this->assertFalse($agent->permissions->pluck('name')->contains('kb.manage'));
     }
 
     public function test_permission_middleware_enforces_access(): void
     {
-        Route::middleware('permission:faqs.manage')
+        Route::middleware('permission:kb.manage')
             ->get('/_test/protected', fn () => response()->json(['ok' => true]));
 
-        $permission = Permission::factory()->create(['name' => 'faqs.manage']);
+        $permission = Permission::factory()->create(['name' => 'kb.manage']);
         $grantedRole = Role::factory()->create();
         $grantedRole->permissions()->attach($permission);
 

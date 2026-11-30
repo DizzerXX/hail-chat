@@ -39,7 +39,7 @@ class MessageTranslator
      * Default translation target per the pair rule: visitor messages are
      * translated for agents (counterpart of the conversation language);
      * agent messages for the visitor (the conversation language). Bot and
-     * system messages are skipped — FAQ answers are already
+     * system messages are skipped — KB article answers are already
      * language-matched.
      */
     public function targetFor(Message $message): ?string

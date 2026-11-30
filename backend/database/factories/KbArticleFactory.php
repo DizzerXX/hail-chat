@@ -2,14 +2,14 @@
 
 namespace Database\Factories;
 
-use App\Enums\FaqStatus;
+use App\Enums\KbArticleStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Faq>
+ * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\KbArticle>
  */
-class FaqFactory extends Factory
+class KbArticleFactory extends Factory
 {
     /**
      * Define the model's default state.
@@ -24,7 +24,7 @@ class FaqFactory extends Factory
             'question' => fake()->sentence().'?',
             'answer' => fake()->paragraph(),
             'keywords' => fake()->words(3),
-            'status' => FaqStatus::Approved,
+            'status' => KbArticleStatus::Approved,
             'usage_count' => 0,
         ];
     }
@@ -32,7 +32,7 @@ class FaqFactory extends Factory
     public function draft(): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => FaqStatus::Draft,
+            'status' => KbArticleStatus::Draft,
         ]);
     }
 

@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Events\MessageTranslated;
 use App\Models\Agent;
 use App\Models\Conversation;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Inbox;
 use App\Models\Role;
 use App\Models\User;
@@ -190,9 +190,9 @@ class TranslationTest extends TestCase
             'ai.test/*' => Http::response(['success' => true, 'translated_text' => '[t]']),
         ]);
 
-        // Visitor message through the public API (bot answers via FAQ).
+        // Visitor message through the public API (bot answers via KB article).
         $inbox = Inbox::factory()->create();
-        Faq::factory()->create(['keywords' => ['bantuan'], 'answer' => 'Jawapan']);
+        KbArticle::factory()->create(['keywords' => ['bantuan'], 'answer' => 'Jawapan']);
 
         $uuid = $this->postJson("/api/v1/public/inboxes/{$inbox->slug}/conversations", [
             'message' => 'saya perlukan bantuan',

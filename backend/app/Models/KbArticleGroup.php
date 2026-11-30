@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class KbArticleGroup extends Model
+{
+    /** @use HasFactory<\Database\Factories\KbArticleGroupFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'translation_group',
+        'category_id',
+        'slug',
+        'inbox_id',
+        'reviewer_notes',
+    ];
+
+    public function articles(): HasMany
+    {
+        return $this->hasMany(KbArticle::class, 'translation_group', 'translation_group');
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(KbDocument::class)->orderByDesc('version');
+    }
+
+    /** The highest-numbered version. */
+    public function currentDocument(): HasOne
+    {
+        return $this->hasOne(KbDocument::class)->ofMany('version', 'max');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(KbCategory::class, 'category_id');
+    }
+
+    public function inbox(): BelongsTo
+    {
+        return $this->belongsTo(Inbox::class);
+    }
+
+    /** Groups open to every inbox, or scoped to this one. */
+    public function scopeForInbox(Builder $query, Inbox $inbox): Builder
+    {
+        return $query->where(function (Builder $q) use ($inbox) {
+            $q->whereNull('inbox_id')->orWhere('inbox_id', $inbox->getKey());
+        });
+    }
+
+    /** A slug from the question, suffixed -2, -3... until no other group has it. */
+    public static function uniqueSlug(string $question, ?int $ignoreId = null): string
+    {
+        // Slug first: transliteration can expand ('@' becomes 'at'). Cap the base
+        // below the column width so a -N suffix still fits in varchar(120).
+        $base = rtrim(Str::limit(Str::slug($question), 110, ''), '-') ?: 'article';
+        $slug = $base;
+        $n = 1;
+
+        while (static::query()
+            ->where('slug', $slug)
+            ->when($ignoreId !== null, fn (Builder $q) => $q->whereKeyNot($ignoreId))
+            ->exists()) {
+            $slug = $base.'-'.(++$n);
+        }
+
+        return $slug;
+    }
+
+    /**
+     * Create a group row for every kb_articles.translation_group lacking one.
+     * Query builder only, so the migration does not depend on model events.
+     *
+     * @return int groups created
+     */
+    public static function backfillFromArticles(): int
+    {
+        $existing = DB::table('kb_article_groups')->pluck('translation_group')->all();
+        $created = 0;
+
+        $uuids = DB::table('kb_articles')->distinct()->pluck('translation_group')->diff($existing);
+
+        foreach ($uuids as $uuid) {
+            $rows = DB::table('kb_articles')->where('translation_group', $uuid)->get();
+            $source = $rows->firstWhere('language', 'en') ?? $rows->firstWhere('language', 'ms') ?? $rows->first();
+
+            DB::table('kb_article_groups')->insert([
+                'translation_group' => $uuid,
+                'slug' => static::uniqueSlug($source->question),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $created++;
+        }
+
+        return $created;
+    }
+}

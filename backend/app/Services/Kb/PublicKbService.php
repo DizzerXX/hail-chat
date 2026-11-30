@@ -1,33 +1,33 @@
 <?php
 
-namespace App\Services\Faq;
+namespace App\Services\Kb;
 
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Inbox;
 use Illuminate\Database\Eloquent\Collection;
 
-class PublicFaqService
+class PublicKbService
 {
     /**
-     * Approved FAQs visible to the inbox, in the given language; unknown or
+     * Approved articles visible to the inbox, in the given language; unknown or
      * missing languages fall back to the configured default. A group whose
      * row in that language is not approved is simply absent. Ordered by
      * category position then id (uncategorised last), then question
      * case-insensitively.
      *
-     * @return Collection<int, Faq>
+     * @return Collection<int, KbArticle>
      */
     public function list(Inbox $inbox, ?string $language = null): Collection
     {
-        return Faq::query()
+        return KbArticle::query()
             ->visibleTo($inbox)
             ->language($this->normalizeLanguage($language))
             ->with('group.category', 'group.currentDocument')
             ->get()
             ->sortBy([
-                fn (Faq $a, Faq $b) => ($a->group?->category?->position ?? PHP_INT_MAX) <=> ($b->group?->category?->position ?? PHP_INT_MAX),
-                fn (Faq $a, Faq $b) => ($a->group?->category?->id ?? PHP_INT_MAX) <=> ($b->group?->category?->id ?? PHP_INT_MAX),
-                fn (Faq $a, Faq $b) => strcasecmp($a->question, $b->question),
+                fn (KbArticle $a, KbArticle $b) => ($a->group?->category?->position ?? PHP_INT_MAX) <=> ($b->group?->category?->position ?? PHP_INT_MAX),
+                fn (KbArticle $a, KbArticle $b) => ($a->group?->category?->id ?? PHP_INT_MAX) <=> ($b->group?->category?->id ?? PHP_INT_MAX),
+                fn (KbArticle $a, KbArticle $b) => strcasecmp($a->question, $b->question),
             ])
             ->values();
     }

@@ -3,8 +3,8 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Conversation;
-use App\Models\Faq;
-use App\Models\FaqQuery;
+use App\Models\KbArticle;
+use App\Models\KbQuery;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -44,10 +44,10 @@ class AnalyticsTest extends TestCase
             'closed_at' => '2026-07-08 10:10:00',
         ]);
 
-        // FAQ lookups: 3 hits out of 5 → 0.6; one distinct missed query twice.
-        $faq = Faq::factory()->create();
-        FaqQuery::factory()->count(3)->create(['matched_faq_id' => $faq->id]);
-        FaqQuery::factory()->count(2)->create(['query_text' => 'macam mana nak refund']);
+        // KB article lookups: 3 hits out of 5 → 0.6; one distinct missed query twice.
+        $article = KbArticle::factory()->create();
+        KbQuery::factory()->count(3)->create(['matched_kb_article_id' => $article->id]);
+        KbQuery::factory()->count(2)->create(['query_text' => 'macam mana nak refund']);
 
         $response = $this->getJson('/api/v1/admin/analytics?from=2026-07-07&to=2026-07-08')->assertOk();
 
@@ -58,9 +58,9 @@ class AnalyticsTest extends TestCase
 
         $this->assertEquals(450, $response->json('avg_handle_seconds'));
 
-        $this->assertSame(5, $response->json('faq.queries'));
-        $this->assertSame(3, $response->json('faq.hits'));
-        $this->assertSame(0.6, $response->json('faq.hit_rate'));
+        $this->assertSame(5, $response->json('kb.queries'));
+        $this->assertSame(3, $response->json('kb.hits'));
+        $this->assertSame(0.6, $response->json('kb.hit_rate'));
 
         $this->assertSame(5, $response->json('totals.conversations'));
         $this->assertSame(2, $response->json('totals.closed'));
@@ -113,7 +113,7 @@ class AnalyticsTest extends TestCase
         $this->assertCount(14, $response->json('conversations_per_day'));
         $this->assertSame(0, $response->json('conversations_per_day.0.count'));
         $this->assertNull($response->json('avg_handle_seconds'));
-        $this->assertNull($response->json('faq.hit_rate'));
+        $this->assertNull($response->json('kb.hit_rate'));
     }
 
     public function test_range_validation(): void

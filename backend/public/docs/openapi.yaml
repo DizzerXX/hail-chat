@@ -49,7 +49,7 @@ paths:
       summary: Start a conversation
       description: |
         Creates a conversation with the first visitor message. When the inbox has the
-        FAQ bot enabled the reply (if any) is included in `data.messages`; on a bot miss
+        Knowledge Base article bot enabled the reply (if any) is included in `data.messages`; on a bot miss
         the conversation escalates to the agent queue (configurable per inbox via
         `channel_config.bot.escalate_on_miss`). Rate limit: 10/min per IP.
       operationId: startConversation
@@ -69,14 +69,14 @@ paths:
                 visitor_phone: { type: [string, 'null'], maxLength: 50 }
                 language: { type: [string, 'null'], enum: [ms, en, null], description: Defaults to ms }
                 meta: { type: [object, 'null'], description: 'Free-form context (page URL, referrer, …)' }
-                viewed_faq_ids:
+                viewed_kb_article_ids:
                   type: [array, 'null']
                   items: { type: integer }
-                  description: FAQ ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped. Extra items are ignored (first 50 kept).
-                faq_searches:
+                  description: Knowledge Base article ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped. Extra items are ignored (first 50 kept).
+                kb_searches:
                   type: [array, 'null']
                   items: { type: string, maxLength: 200 }
-                  description: Terms the visitor searched on the FAQ screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; extra items are ignored (first 20 kept). Stored in `meta.faq_searches` (agent-only).
+                  description: Terms the visitor searched on the Knowledge Base article screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; extra items are ignored (first 20 kept). Stored in `meta.kb_searches` (agent-only).
       responses:
         '201':
           description: Conversation created (messages included)
@@ -95,12 +95,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /api/v1/public/inboxes/{inboxSlug}/faqs:
+  /api/v1/public/inboxes/{inboxSlug}/kb-articles:
     get:
       tags: [Public]
-      summary: Browse public FAQs
-      description: Approved FAQ entries visible to this inbox in the requested language (default `ms`, unknown values fall back to the default). Ordered by category position (uncategorised last), then question.
-      operationId: listPublicFaqs
+      summary: Browse public Knowledge Base articles
+      description: Approved Knowledge Base article entries visible to this inbox in the requested language (default `ms`, unknown values fall back to the default). Ordered by category position (uncategorised last), then question.
+      operationId: listPublicKbArticles
       parameters:
         - $ref: '#/components/parameters/InboxSlug'
         - name: language
@@ -109,7 +109,7 @@ paths:
           schema: { type: string, enum: [ms, en] }
       responses:
         '200':
-          description: FAQ list
+          description: Knowledge Base article list
           content:
             application/json:
               schema:
@@ -117,15 +117,15 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: '#/components/schemas/Faq' }
+                    items: { $ref: '#/components/schemas/KbArticle' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/public/faq-documents/{documentUuid}:
+  /api/v1/public/kb-documents/{documentUuid}:
     get:
       tags: [Public]
-      summary: Download an FAQ document
-      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `faq.document_downloaded` webhook once per client IP and document per 10 minutes, and never for HEAD requests. Rate limited to 30 requests per minute per IP.'
-      operationId: downloadFaqDocument
+      summary: Download an Knowledge Base article document
+      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `kb.document_downloaded` webhook once per client IP and document per 10 minutes, and never for HEAD requests. Rate limited to 30 requests per minute per IP.'
+      operationId: downloadKbDocument
       parameters:
         - { name: documentUuid, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -193,7 +193,7 @@ paths:
     post:
       tags: [Public]
       summary: Send a visitor message
-      description: While the conversation is in `bot` status the FAQ bot may answer; the reply is returned as `bot_reply` and also broadcast.
+      description: While the conversation is in `bot` status the Knowledge Base article bot may answer; the reply is returned as `bot_reply` and also broadcast.
       operationId: sendVisitorMessage
       parameters:
         - $ref: '#/components/parameters/ConversationUuid'
@@ -649,12 +649,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /api/v1/agent/conversations/{conversationUuid}/faq-suggestions:
+  /api/v1/agent/conversations/{conversationUuid}/kb/suggestions:
     get:
       tags: [Agent]
       summary: Suggested KB articles for a conversation
-      description: Up to 3 approved articles ranked by keyword hits against the conversation's first visitor message, in the conversation language (falling back to the fallback language when nothing matches), limited to articles open to the conversation's inbox. Empty when the visitor has not written yet. Read-only - nothing is logged or counted. Permission `faqs.view`; access follows the same rules as viewing the conversation.
-      operationId: listFaqSuggestions
+      description: Up to 3 approved articles ranked by keyword hits against the conversation's first visitor message, in the conversation language (falling back to the fallback language when nothing matches), limited to articles open to the conversation's inbox. Empty when the visitor has not written yet. Read-only - nothing is logged or counted. Permission `kb.view`; access follows the same rules as viewing the conversation.
+      operationId: listKbSuggestions
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ConversationUuid'
@@ -669,17 +669,17 @@ paths:
                   data:
                     type: array
                     maxItems: 3
-                    items: { $ref: '#/components/schemas/Faq' }
+                    items: { $ref: '#/components/schemas/KbArticle' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/agent/conversations/{conversationUuid}/faqs:
+  /api/v1/agent/conversations/{conversationUuid}/kb/articles:
     get:
       tags: [Agent]
       summary: Search the knowledge base for a conversation
-      description: Approved articles in the conversation's language that are open to its inbox (articles open to every inbox plus the inbox's own), ordered by usage count (descending) then question, at most 50. Permission `faqs.view`; access follows the same rules as viewing the conversation, so an agent assigned to the conversation can always search it.
-      operationId: searchConversationFaqs
+      description: Approved articles in the conversation's language that are open to its inbox (articles open to every inbox plus the inbox's own), ordered by usage count (descending) then question, at most 50. Permission `kb.view`; access follows the same rules as viewing the conversation, so an agent assigned to the conversation can always search it.
+      operationId: searchConversationKbArticles
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ConversationUuid'
@@ -703,18 +703,18 @@ paths:
                   data:
                     type: array
                     maxItems: 50
-                    items: { $ref: '#/components/schemas/Faq' }
+                    items: { $ref: '#/components/schemas/KbArticle' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/agent/conversations/{conversationUuid}/faqs/{id}/used:
+  /api/v1/agent/conversations/{conversationUuid}/kb/articles/{id}/used:
     post:
       tags: [Agent]
       summary: Record that an article was used in a conversation
-      description: Increments the article's usage count. 404 unless the article is approved and open to the conversation's inbox. Permission `faqs.view`; access follows the same rules as viewing the conversation.
-      operationId: markFaqUsed
+      description: Increments the article's usage count. 404 unless the article is approved and open to the conversation's inbox. Permission `kb.view`; access follows the same rules as viewing the conversation.
+      operationId: markKbUsed
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ConversationUuid'
@@ -1075,7 +1075,7 @@ paths:
     delete:
       tags: [Admin]
       summary: Delete an inbox
-      description: Fails with 409 while conversations exist (deactivate instead) or while FAQ groups are scoped to the inbox (move or delete them first).
+      description: Fails with 409 while conversations exist (deactivate instead) or while Knowledge Base article groups are scoped to the inbox (move or delete them first).
       operationId: adminDeleteInbox
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/NumericId' }]
@@ -1254,12 +1254,12 @@ paths:
       responses:
         '200': { description: 'Agents (id, display_name, user_name, status, team_ids)' }
 
-  /api/v1/admin/faqs:
+  /api/v1/admin/kb/articles:
     get:
       tags: [Admin]
-      summary: List FAQ translation groups
-      description: Permission `faqs.manage`. `search` matches question/answer in any language.
-      operationId: adminListFaqGroups
+      summary: List Knowledge Base article translation groups
+      description: Permission `kb.manage`. `search` matches question/answer in any language.
+      operationId: adminListKbArticleGroups
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: search, in: query, schema: { type: string } }
@@ -1276,13 +1276,13 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: '#/components/schemas/FaqGroup' }
+                    items: { $ref: '#/components/schemas/KbArticleGroup' }
     post:
       tags: [Admin]
-      summary: Create a FAQ group (one or both languages)
-      operationId: adminCreateFaqGroup
+      summary: Create a Knowledge Base article group (one or both languages)
+      operationId: adminCreateKbArticleGroup
       security: [{ bearerAuth: [] }]
-      requestBody: { $ref: '#/components/requestBodies/FaqGroupBody' }
+      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupBody' }
       responses:
         '201':
           description: Created
@@ -1291,15 +1291,15 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/FaqGroup' }
+                  data: { $ref: '#/components/schemas/KbArticleGroup' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/admin/faqs/inboxes:
+  /api/v1/admin/kb/articles/inboxes:
     get:
       tags: [Admin]
-      summary: Active inboxes for scoping a FAQ
-      description: Permission `faqs.manage` (not `inboxes.manage`). Active inboxes only, ordered by name.
-      operationId: adminListFaqInboxes
+      summary: Active inboxes for scoping a Knowledge Base article
+      description: Permission `kb.manage` (not `inboxes.manage`). Active inboxes only, ordered by name.
+      operationId: adminListKbInboxes
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -1317,26 +1317,26 @@ paths:
                         id: { type: integer }
                         name: { type: string }
                         slug: { type: string }
-        '403': { description: Missing `faqs.manage` }
+        '403': { description: Missing `kb.manage` }
 
-  /api/v1/admin/faqs/{translationGroup}:
+  /api/v1/admin/kb/articles/{translationGroup}:
     put:
       tags: [Admin]
       summary: Upsert/remove language versions of a group
       description: 'Per language: an object upserts, an explicit null removes. Removing the last version is rejected (422).'
-      operationId: adminUpdateFaqGroup
+      operationId: adminUpdateKbArticleGroup
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody: { $ref: '#/components/requestBodies/FaqGroupBody' }
+      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupBody' }
       responses:
         '200': { description: Updated group }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
     delete:
       tags: [Admin]
-      summary: Delete a FAQ group (all languages)
-      operationId: adminDeleteFaqGroup
+      summary: Delete a Knowledge Base article group (all languages)
+      operationId: adminDeleteKbArticleGroup
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1344,15 +1344,15 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/admin/faqs/{translationGroup}/translate:
+  /api/v1/admin/kb/articles/{translationGroup}/translate:
     post:
       tags: [Admin]
       summary: Machine-translate one language version into the other
       description: >-
-        Permission `faqs.manage`. Translates the question, answer and keywords (at most 20) of the
+        Permission `kb.manage`. Translates the question, answer and keywords (at most 20) of the
         source version and saves the target version as `in_review`, overwriting it unless it is
         `approved`. Nothing is written on failure. Returns the group.
-      operationId: adminTranslateFaqGroup
+      operationId: adminTranslateKbArticleGroup
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1368,14 +1368,14 @@ paths:
                 target: { type: string, enum: [ms, en], description: Must differ from `source` }
       responses:
         '200': { description: The group with the target version saved as in review }
-        '403': { description: Missing `faqs.manage` }
+        '403': { description: Missing `kb.manage` }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The target version is approved; change its status first }
         '422':
           description: >-
             Either a validation error (`ValidationError` shape: bad `source`/`target`, or no
             version in the source language, which includes an unknown group), or a plain
-            `{message}` when a translated field exceeds the FAQ field limits or comes back empty
+            `{message}` when a translated field exceeds the Knowledge Base article field limits or comes back empty
             ("Translation returned empty text."). Nothing is written.
           content:
             application/json:
@@ -1386,12 +1386,12 @@ paths:
         '502': { description: Translation server failure; nothing was written }
         '503': { description: Translation is not configured (disabled, or method is none) }
 
-  /api/v1/admin/faqs/{translationGroup}/documents:
+  /api/v1/admin/kb/articles/{translationGroup}/documents:
     get:
       tags: [Admin]
-      summary: List a FAQ group's document versions
-      description: Permission `faqs.manage`. Newest version first.
-      operationId: adminListFaqDocuments
+      summary: List a Knowledge Base article group's document versions
+      description: Permission `kb.manage`. Newest version first.
+      operationId: adminListKbDocuments
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1405,15 +1405,15 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: '#/components/schemas/FaqDocument' }
+                    items: { $ref: '#/components/schemas/KbDocument' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/admin/faqs/{translationGroup}/document:
+  /api/v1/admin/kb/articles/{translationGroup}/document:
     post:
       tags: [Admin]
       summary: Upload a new document version
-      description: 'Permission `faqs.manage`. Multipart `file`: pdf, doc, docx, xls, xlsx, ppt, pptx, txt, png, jpg or jpeg, at most `ATTACHMENTS_MAX_KB`, and scanned by the antivirus when enabled. Creates version = highest + 1, which becomes the current document.'
-      operationId: adminUploadFaqDocument
+      description: 'Permission `kb.manage`. Multipart `file`: pdf, doc, docx, xls, xlsx, ppt, pptx, txt, png, jpg or jpeg, at most `ATTACHMENTS_MAX_KB`, and scanned by the antivirus when enabled. Creates version = highest + 1, which becomes the current document.'
+      operationId: adminUploadKbDocument
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1434,16 +1434,16 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/FaqDocument' }
+                  data: { $ref: '#/components/schemas/KbDocument' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/admin/faqs/{translationGroup}/documents/{documentId}:
+  /api/v1/admin/kb/articles/{translationGroup}/documents/{documentId}:
     delete:
       tags: [Admin]
       summary: Delete one document version
       description: Removes the row and its file. Deleting the current version makes the highest remaining one current.
-      operationId: adminDeleteFaqDocument
+      operationId: adminDeleteKbDocument
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1452,12 +1452,12 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/v1/admin/faq-categories:
+  /api/v1/admin/kb/categories:
     get:
       tags: [Admin]
-      summary: List FAQ categories
-      description: Permission `faqs.manage`. Ordered by `position`, then `id`.
-      operationId: adminListFaqCategories
+      summary: List Knowledge Base article categories
+      description: Permission `kb.manage`. Ordered by `position`, then `id`.
+      operationId: adminListKbCategories
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -1469,13 +1469,13 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: '#/components/schemas/FaqCategory' }
+                    items: { $ref: '#/components/schemas/KbCategory' }
     post:
       tags: [Admin]
-      summary: Create a FAQ category
-      operationId: adminCreateFaqCategory
+      summary: Create a Knowledge Base article category
+      operationId: adminCreateKbCategory
       security: [{ bearerAuth: [] }]
-      requestBody: { $ref: '#/components/requestBodies/FaqCategoryBody' }
+      requestBody: { $ref: '#/components/requestBodies/KbCategoryBody' }
       responses:
         '201':
           description: Created
@@ -1484,18 +1484,18 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/FaqCategory' }
+                  data: { $ref: '#/components/schemas/KbCategory' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /api/v1/admin/faq-categories/{faqCategory}:
+  /api/v1/admin/kb/categories/{kbCategory}:
     put:
       tags: [Admin]
-      summary: Update a FAQ category
-      operationId: adminUpdateFaqCategory
+      summary: Update a Knowledge Base article category
+      operationId: adminUpdateKbCategory
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: faqCategory, in: path, required: true, schema: { type: integer } }
-      requestBody: { $ref: '#/components/requestBodies/FaqCategoryBody' }
+        - { name: kbCategory, in: path, required: true, schema: { type: integer } }
+      requestBody: { $ref: '#/components/requestBodies/KbCategoryBody' }
       responses:
         '200':
           description: Updated
@@ -1504,17 +1504,17 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/FaqCategory' }
+                  data: { $ref: '#/components/schemas/KbCategory' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
     delete:
       tags: [Admin]
-      summary: Delete a FAQ category
-      description: FAQ groups in the category are kept and become uncategorised.
-      operationId: adminDeleteFaqCategory
+      summary: Delete a Knowledge Base article category
+      description: Knowledge Base article groups in the category are kept and become uncategorised.
+      operationId: adminDeleteKbCategory
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: faqCategory, in: path, required: true, schema: { type: integer } }
+        - { name: kbCategory, in: path, required: true, schema: { type: integer } }
       responses:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1733,27 +1733,27 @@ webhooks:
                         closed_by: { type: string, enum: [agent, visitor] }
       responses:
         '200': { description: Acknowledge with any 2xx }
-  faq.document_downloaded:
+  kb.document_downloaded:
     post:
-      summary: A visitor downloaded the current document of an FAQ
+      summary: A visitor downloaded the current document of an Knowledge Base article
       requestBody:
         content:
           application/json:
             schema:
               type: object
               properties:
-                event: { type: string, const: faq.document_downloaded }
+                event: { type: string, const: kb.document_downloaded }
                 timestamp: { type: string, format: date-time }
                 data:
                   type: object
                   properties:
                     document: { type: string, format: uuid }
                     version: { type: integer }
-                    faq_group: { type: string, description: The group slug }
+                    kb_article_group: { type: string, description: The group slug }
                     name: { type: string, description: Original file name }
       responses:
         '200': { description: Acknowledge with any 2xx }
-  faq.missed:
+  kb.missed:
     post:
       summary: The chatbot had no answer for a visitor query
       requestBody:
@@ -1762,7 +1762,7 @@ webhooks:
             schema:
               type: object
               properties:
-                event: { type: string, const: faq.missed }
+                event: { type: string, const: kb.missed }
                 timestamp: { type: string, format: date-time }
                 data:
                   type: object
@@ -1878,7 +1878,7 @@ components:
                   team_ids:
                     type: array
                     items: { type: integer }
-    FaqCategoryBody:
+    KbCategoryBody:
       required: true
       content:
         application/json:
@@ -1893,7 +1893,7 @@ components:
                   ms: { type: string, maxLength: 80 }
                   en: { type: string, maxLength: 80 }
               position: { type: integer, minimum: 0, default: 0 }
-    FaqGroupBody:
+    KbArticleGroupBody:
       required: true
       content:
         application/json:
@@ -1912,8 +1912,8 @@ components:
                 type: object
                 description: 'Keys: ms / en. An object upserts that language; null removes it (update only).'
                 properties:
-                  ms: { $ref: '#/components/schemas/FaqTranslationInput' }
-                  en: { $ref: '#/components/schemas/FaqTranslationInput' }
+                  ms: { $ref: '#/components/schemas/KbTranslationInput' }
+                  en: { $ref: '#/components/schemas/KbTranslationInput' }
     WebhookBody:
       required: true
       content:
@@ -1927,7 +1927,7 @@ components:
               events:
                 type: array
                 minItems: 1
-                items: { type: string, enum: [conversation.started, conversation.closed, conversation.escalated, faq.missed, faq.document_downloaded] }
+                items: { type: string, enum: [conversation.started, conversation.closed, conversation.escalated, kb.missed, kb.document_downloaded] }
               inbox_id: { type: [integer, 'null'], description: null fires for all inboxes }
               is_active: { type: boolean }
     RoutingRuleBody:
@@ -2048,18 +2048,18 @@ components:
           type: array
           description: Present when the endpoint includes messages
           items: { $ref: '#/components/schemas/Message' }
-        viewed_faqs:
+        viewed_kb_articles:
           type: array
-          description: FAQs the visitor opened before chatting, in order. Agent single-conversation GET only — never returned on the public API.
+          description: Knowledge Base articles the visitor opened before chatting, in order. Agent single-conversation GET only — never returned on the public API.
           items:
             type: object
             properties:
               id: { type: integer }
               question: { type: string }
               answer: { type: string }
-        faq_searches:
+        kb_searches:
           type: array
-          description: Terms the visitor searched on the FAQ screen before chatting. Agent single-conversation GET only — never returned on the public API.
+          description: Terms the visitor searched on the Knowledge Base article screen before chatting. Agent single-conversation GET only — never returned on the public API.
           items: { type: string }
         activity:
           type: array
@@ -2092,10 +2092,10 @@ components:
         body: { type: string }
         meta:
           type: [object, 'null']
-          description: 'e.g. `{"faq_id": 7}` on bot answers'
+          description: 'e.g. `{"kb_article_id": 7}` on bot answers'
         created_at: { type: string, format: date-time }
 
-    Faq:
+    KbArticle:
       type: object
       properties:
         id: { type: integer }
@@ -2111,13 +2111,13 @@ components:
             name: { type: string }
         document:
           type: [object, 'null']
-          description: 'Current document version of the article group, downloadable at `/api/v1/public/faq-documents/{uuid}`. Null when none.'
+          description: 'Current document version of the article group, downloadable at `/api/v1/public/kb-documents/{uuid}`. Null when none.'
           properties:
             uuid: { type: string, format: uuid }
             name: { type: string }
             size: { type: integer, description: Bytes }
 
-    FaqDocument:
+    KbDocument:
       type: object
       properties:
         id: { type: integer }
@@ -2128,7 +2128,7 @@ components:
         size: { type: integer, description: Bytes }
         created_at: { type: string, format: date-time }
 
-    FaqTranslationInput:
+    KbTranslationInput:
       type: [object, 'null']
       properties:
         question: { type: string, maxLength: 500 }
@@ -2142,14 +2142,14 @@ components:
           enum: [draft, in_review, needs_update, approved]
           description: 'Defaults to draft for a new language row; an existing row keeps its status when omitted.'
 
-    FaqCategory:
+    KbCategory:
       type: object
       properties:
         id: { type: integer }
         names: { type: object, additionalProperties: { type: string } }
         position: { type: integer }
 
-    FaqGroup:
+    KbArticleGroup:
       type: object
       properties:
         translation_group: { type: string, format: uuid }
@@ -2164,15 +2164,15 @@ components:
         translations:
           type: object
           properties:
-            ms: { $ref: '#/components/schemas/FaqGroupTranslation' }
-            en: { $ref: '#/components/schemas/FaqGroupTranslation' }
+            ms: { $ref: '#/components/schemas/KbArticleGroupTranslation' }
+            en: { $ref: '#/components/schemas/KbArticleGroupTranslation' }
         usage_count: { type: integer }
         updated_at:
           type: string
           format: date-time
           description: Later of the translations' and the group's updated_at, so group-only edits (category, notes, inbox) count. The list is ordered by this value.
 
-    FaqGroupTranslation:
+    KbArticleGroupTranslation:
       type: [object, 'null']
       properties:
         id: { type: integer }

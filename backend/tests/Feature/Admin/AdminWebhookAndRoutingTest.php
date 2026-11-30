@@ -39,10 +39,10 @@ class AdminWebhookAndRoutingTest extends TestCase
         $this->putJson("/api/v1/admin/webhooks/{$created['id']}", [
             'name' => 'CRM sync',
             'url' => 'https://crm.example.com/hooks',
-            'events' => ['faq.missed'],
+            'events' => ['kb.missed'],
             'is_active' => false,
         ])->assertOk()
-            ->assertJsonPath('data.events', ['faq.missed'])
+            ->assertJsonPath('data.events', ['kb.missed'])
             ->assertJsonPath('data.is_active', false)
             ->assertJsonPath('data.secret', $created['secret']);
 

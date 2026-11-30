@@ -30,11 +30,11 @@ class StartConversationRequest extends FormRequest
             'visitor_phone' => [$requiredIf($fields['field_phone_enabled'], $fields['field_phone_required']), 'string', 'max:50'],
             'language' => ['nullable', 'string', Rule::in(config('tdechat.languages'))],
             'meta' => ['nullable', 'array'],
-            // What the visitor read / searched on the widget's FAQ screen first.
-            'viewed_faq_ids' => ['nullable', 'array'],
-            'viewed_faq_ids.*' => ['integer'],
-            'faq_searches' => ['nullable', 'array'],
-            'faq_searches.*' => ['nullable', 'string', 'max:200'],
+            // What the visitor read / searched on the widget's KB article screen first.
+            'viewed_kb_article_ids' => ['nullable', 'array'],
+            'viewed_kb_article_ids.*' => ['integer'],
+            'kb_searches' => ['nullable', 'array'],
+            'kb_searches.*' => ['nullable', 'string', 'max:200'],
             // Custom field answers, keyed by field key.
             'fields' => ['nullable', 'array'],
         ];

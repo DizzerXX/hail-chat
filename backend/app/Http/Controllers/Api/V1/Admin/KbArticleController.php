@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Contracts\TranslatorInterface;
-use App\Enums\FaqStatus;
+use App\Enums\KbArticleStatus;
 use App\Exceptions\TranslationException;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\FaqGroupRequest;
-use App\Models\Faq;
-use App\Models\FaqGroup;
+use App\Http\Requests\Admin\KbArticleGroupRequest;
+use App\Models\KbArticle;
+use App\Models\KbArticleGroup;
 use App\Models\Inbox;
 use App\Services\Translation\MessageTranslator;
 use Illuminate\Http\JsonResponse;
@@ -21,56 +21,56 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-class FaqGroupController extends Controller
+class KbArticleController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'search' => ['sometimes', 'string', 'max:255'],
-            'status' => ['sometimes', Rule::enum(FaqStatus::class)],
+            'status' => ['sometimes', Rule::enum(KbArticleStatus::class)],
             'category_id' => ['sometimes', 'integer'],
             'inbox_id' => ['sometimes', 'integer'],
         ]);
 
-        $groups = Faq::query()
+        $groups = KbArticle::query()
             ->when($validated['search'] ?? null, function ($query, string $search) {
-                $matching = Faq::where('question', 'ilike', "%{$search}%")
+                $matching = KbArticle::where('question', 'ilike', "%{$search}%")
                     ->orWhere('answer', 'ilike', "%{$search}%")
                     ->select('translation_group');
 
                 $query->whereIn('translation_group', $matching);
             })
             ->when($validated['status'] ?? null, function ($query, string $status) {
-                $query->whereIn('translation_group', Faq::where('status', $status)->select('translation_group'));
+                $query->whereIn('translation_group', KbArticle::where('status', $status)->select('translation_group'));
             })
             ->when($validated['category_id'] ?? null, function ($query, int $category) {
-                $query->whereIn('translation_group', FaqGroup::where('category_id', $category)->select('translation_group'));
+                $query->whereIn('translation_group', KbArticleGroup::where('category_id', $category)->select('translation_group'));
             })
             ->when($validated['inbox_id'] ?? null, function ($query, int $inbox) {
-                $query->whereIn('translation_group', FaqGroup::where('inbox_id', $inbox)->select('translation_group'));
+                $query->whereIn('translation_group', KbArticleGroup::where('inbox_id', $inbox)->select('translation_group'));
             })
             // Order by the same value the payload reports: the later of the
-            // faq's and its group's updated_at, so group-only edits count.
-            ->orderByRaw('GREATEST(faqs.updated_at, COALESCE((select faq_groups.updated_at from faq_groups where faq_groups.translation_group = faqs.translation_group), faqs.updated_at)) desc')
+            // article's and its group's updated_at, so group-only edits count.
+            ->orderByRaw('GREATEST(kb_articles.updated_at, COALESCE((select kb_article_groups.updated_at from kb_article_groups where kb_article_groups.translation_group = kb_articles.translation_group), kb_articles.updated_at)) desc')
             ->limit(1000)
             ->get()
             ->groupBy('translation_group');
 
-        $meta = FaqGroup::with('category')
+        $meta = KbArticleGroup::with('category')
             ->whereIn('translation_group', $groups->keys())
             ->get()
             ->keyBy('translation_group');
 
         $groups = $groups
-            ->map(fn (Collection $faqs, string $group) => $this->groupPayload($group, $faqs, $meta->get($group)))
+            ->map(fn (Collection $articles, string $group) => $this->groupPayload($group, $articles, $meta->get($group)))
             ->values();
 
         return response()->json(['data' => $groups]);
     }
 
     /**
-     * Inbox choices for the FAQ screens. Deliberately separate from the
-     * inboxes.manage admin list so FAQ managers can scope a FAQ.
+     * Inbox choices for the KB article screens. Deliberately separate from the
+     * inboxes.manage admin list so KB article managers can scope a KB article.
      */
     public function inboxes(): JsonResponse
     {
@@ -81,17 +81,17 @@ class FaqGroupController extends Controller
         ]);
     }
 
-    public function store(FaqGroupRequest $request): JsonResponse
+    public function store(KbArticleGroupRequest $request): JsonResponse
     {
         $group = (string) Str::uuid();
         $translations = $request->validated('translations');
 
         DB::transaction(function () use ($request, $group, $translations) {
-            // The group row goes in first so the Faq creating hook finds it
+            // The group row goes in first so the KbArticle creating hook finds it
             // instead of generating its own slug.
-            FaqGroup::create([
+            KbArticleGroup::create([
                 'translation_group' => $group,
-                'slug' => $request->validated('slug') ?: FaqGroup::uniqueSlug($this->slugSource($translations)),
+                'slug' => $request->validated('slug') ?: KbArticleGroup::uniqueSlug($this->slugSource($translations)),
                 'category_id' => $request->validated('category_id'),
                 'inbox_id' => $request->validated('inbox_id'),
                 'reviewer_notes' => $request->validated('reviewer_notes'),
@@ -103,10 +103,10 @@ class FaqGroupController extends Controller
         return response()->json(['data' => $this->freshGroup($group)], 201);
     }
 
-    public function update(FaqGroupRequest $request, string $translationGroup): JsonResponse
+    public function update(KbArticleGroupRequest $request, string $translationGroup): JsonResponse
     {
         abort_unless(
-            Faq::where('translation_group', $translationGroup)->exists(),
+            KbArticle::where('translation_group', $translationGroup)->exists(),
             404,
         );
 
@@ -116,9 +116,9 @@ class FaqGroupController extends Controller
             $this->upsertTranslations($translationGroup, $request->validated('translations'));
 
             abort_if(
-                Faq::where('translation_group', $translationGroup)->doesntExist(),
+                KbArticle::where('translation_group', $translationGroup)->doesntExist(),
                 422,
-                'A FAQ must keep at least one language version; delete the group instead.',
+                'An article must keep at least one language version; delete the group instead.',
             );
         });
 
@@ -140,16 +140,16 @@ class FaqGroupController extends Controller
 
         abort_unless($gate->enabled(), 503, 'Translation is not configured.');
 
-        $source = Faq::where('translation_group', $translationGroup)->where('language', $validated['source'])->first();
+        $source = KbArticle::where('translation_group', $translationGroup)->where('language', $validated['source'])->first();
 
         if ($source === null) {
             throw ValidationException::withMessages(['source' => 'There is no version in the source language to translate.']);
         }
 
-        $existing = Faq::where('translation_group', $translationGroup)->where('language', $validated['target'])->first();
+        $existing = KbArticle::where('translation_group', $translationGroup)->where('language', $validated['target'])->first();
 
         abort_if(
-            $existing?->status === FaqStatus::Approved,
+            $existing?->status === KbArticleStatus::Approved,
             409,
             'The target version is approved. Change its status first to replace it with a machine translation.',
         );
@@ -174,7 +174,7 @@ class FaqGroupController extends Controller
             abort(502, $exception->getMessage());
         }
 
-        // Same limits as FaqGroupRequest; never truncate, never hit a DB error.
+        // Same limits as KbArticleGroupRequest; never truncate, never hit a DB error.
         $this->assertFits('question', $question, 500);
         $this->assertFits('answer', $answer, 10000);
         foreach ($keywords as $keyword) {
@@ -184,24 +184,24 @@ class FaqGroupController extends Controller
         DB::transaction(function () use ($translationGroup, $validated, $question, $answer, $keywords) {
             // Re-check under a lock: the translator calls take seconds and
             // another admin may have approved the target meanwhile.
-            $target = Faq::where('translation_group', $translationGroup)
+            $target = KbArticle::where('translation_group', $translationGroup)
                 ->where('language', $validated['target'])
                 ->lockForUpdate()
                 ->first();
 
             abort_if(
-                $target?->status === FaqStatus::Approved,
+                $target?->status === KbArticleStatus::Approved,
                 409,
                 'The target version is approved. Change its status first to replace it with a machine translation.',
             );
 
-            Faq::updateOrCreate(
+            KbArticle::updateOrCreate(
                 ['translation_group' => $translationGroup, 'language' => $validated['target']],
                 [
                     'question' => $question,
                     'answer' => $answer,
                     'keywords' => $keywords,
-                    'status' => FaqStatus::InReview->value,
+                    'status' => KbArticleStatus::InReview->value,
                 ],
             );
         });
@@ -223,13 +223,13 @@ class FaqGroupController extends Controller
     public function destroy(string $translationGroup): Response
     {
         abort_unless(
-            Faq::where('translation_group', $translationGroup)->exists(),
+            KbArticle::where('translation_group', $translationGroup)->exists(),
             404,
         );
 
-        $group = FaqGroup::with('documents')->where('translation_group', $translationGroup)->first();
+        $group = KbArticleGroup::with('documents')->where('translation_group', $translationGroup)->first();
 
-        // Deleting the group row cascades to its faqs and documents, and frees the slug.
+        // Deleting the group row cascades to its articles and documents, and frees the slug.
         $group?->delete();
 
         // The rows cascade; the stored files do not.
@@ -244,12 +244,12 @@ class FaqGroupController extends Controller
      * Only fields present in the request change; an explicit null clears
      * category, inbox and notes. The slug is never blanked.
      */
-    private function updateGroupFields(FaqGroupRequest $request, string $translationGroup): void
+    private function updateGroupFields(KbArticleGroupRequest $request, string $translationGroup): void
     {
-        $group = FaqGroup::firstOrCreate(
+        $group = KbArticleGroup::firstOrCreate(
             ['translation_group' => $translationGroup],
-            ['slug' => FaqGroup::uniqueSlug(
-                $this->slugSource(Faq::where('translation_group', $translationGroup)->get()->keyBy('language')->all())
+            ['slug' => KbArticleGroup::uniqueSlug(
+                $this->slugSource(KbArticle::where('translation_group', $translationGroup)->get()->keyBy('language')->all())
             )],
         );
 
@@ -266,7 +266,7 @@ class FaqGroupController extends Controller
     /**
      * Question to derive a slug from: English first, then Malay.
      *
-     * @param  array<string, array<string, mixed>|Faq|null>  $translations
+     * @param  array<string, array<string, mixed>|KbArticle|null>  $translations
      */
     private function slugSource(array $translations): string
     {
@@ -278,7 +278,7 @@ class FaqGroupController extends Controller
             }
         }
 
-        return 'faq';
+        return 'article';
     }
 
     /**
@@ -293,20 +293,20 @@ class FaqGroupController extends Controller
             }
 
             if ($payload === null) {
-                Faq::where('translation_group', $group)->where('language', $language)->delete();
+                KbArticle::where('translation_group', $group)->where('language', $language)->delete();
 
                 continue;
             }
 
-            $existing = Faq::where('translation_group', $group)->where('language', $language)->first();
+            $existing = KbArticle::where('translation_group', $group)->where('language', $language)->first();
 
-            Faq::updateOrCreate(
+            KbArticle::updateOrCreate(
                 ['translation_group' => $group, 'language' => $language],
                 [
                     'question' => $payload['question'],
                     'answer' => $payload['answer'],
                     'keywords' => $payload['keywords'] ?? [],
-                    'status' => $payload['status'] ?? $existing?->status->value ?? FaqStatus::Draft->value,
+                    'status' => $payload['status'] ?? $existing?->status->value ?? KbArticleStatus::Draft->value,
                 ],
             );
         }
@@ -316,15 +316,15 @@ class FaqGroupController extends Controller
     {
         return $this->groupPayload(
             $group,
-            Faq::where('translation_group', $group)->get(),
-            FaqGroup::with('category')->where('translation_group', $group)->first(),
+            KbArticle::where('translation_group', $group)->get(),
+            KbArticleGroup::with('category')->where('translation_group', $group)->first(),
         );
     }
 
     /**
-     * @param  Collection<int, Faq>  $faqs
+     * @param  Collection<int, KbArticle>  $articles
      */
-    private function groupPayload(string $group, Collection $faqs, ?FaqGroup $meta): array
+    private function groupPayload(string $group, Collection $articles, ?KbArticleGroup $meta): array
     {
         return [
             'translation_group' => $group,
@@ -336,20 +336,20 @@ class FaqGroupController extends Controller
             'inbox_id' => $meta?->inbox_id,
             'reviewer_notes' => $meta?->reviewer_notes,
             'translations' => collect(config('tdechat.languages'))
-                ->mapWithKeys(function (string $language) use ($faqs) {
-                    $faq = $faqs->firstWhere('language', $language);
+                ->mapWithKeys(function (string $language) use ($articles) {
+                    $article = $articles->firstWhere('language', $language);
 
-                    return [$language => $faq === null ? null : [
-                        'id' => $faq->id,
-                        'question' => $faq->question,
-                        'answer' => $faq->answer,
-                        'keywords' => $faq->keywords ?? [],
-                        'status' => $faq->status->value,
-                        'usage_count' => $faq->usage_count,
+                    return [$language => $article === null ? null : [
+                        'id' => $article->id,
+                        'question' => $article->question,
+                        'answer' => $article->answer,
+                        'keywords' => $article->keywords ?? [],
+                        'status' => $article->status->value,
+                        'usage_count' => $article->usage_count,
                     ]];
                 }),
-            'usage_count' => $faqs->sum('usage_count'),
-            'updated_at' => collect([$faqs->max('updated_at'), $meta?->updated_at])->filter()->max(),
+            'usage_count' => $articles->sum('usage_count'),
+            'updated_at' => collect([$articles->max('updated_at'), $meta?->updated_at])->filter()->max(),
         ];
     }
 }

@@ -2,14 +2,14 @@
 
 namespace Database\Factories;
 
-use App\Models\FaqGroup;
+use App\Models\KbArticleGroup;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\FaqGroup>
+ * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\KbArticleGroup>
  */
-class FaqGroupFactory extends Factory
+class KbArticleGroupFactory extends Factory
 {
     /**
      * @return array<string, mixed>
@@ -18,7 +18,7 @@ class FaqGroupFactory extends Factory
     {
         return [
             'translation_group' => (string) Str::uuid(),
-            'slug' => FaqGroup::uniqueSlug(fake()->unique()->sentence()),
+            'slug' => KbArticleGroup::uniqueSlug(fake()->unique()->sentence()),
         ];
     }
 }

@@ -1,37 +1,37 @@
 <?php
 
-namespace App\Services\Faq;
+namespace App\Services\Kb;
 
 use App\Enums\WebhookEvent;
 use App\Models\Conversation;
-use App\Models\Faq;
-use App\Models\FaqQuery;
+use App\Models\KbArticle;
+use App\Models\KbQuery;
 use App\Models\Inbox;
 use App\Services\Webhooks\WebhookDispatcher;
 use Illuminate\Support\Collection;
 
-class FaqMatcher
+class KbMatcher
 {
     public function __construct(private WebhookDispatcher $webhooks)
     {
     }
 
     /**
-     * Keyword-match a visitor query against the FAQ base in the visitor's
+     * Keyword-match a visitor query against the KB article base in the visitor's
      * language, falling back to the configured fallback language. Only approved
-     * FAQs in groups open to the conversation's inbox (or to all inboxes, when
+     * articles in groups open to the conversation's inbox (or to all inboxes, when
      * there is no inbox) are eligible, in every language tried. Every
-     * lookup is logged to faq_queries; misses fire the faq.missed webhook.
+     * lookup is logged to kb_queries; misses fire the kb.missed webhook.
      */
-    public function match(string $query, string $language, ?Conversation $conversation = null): ?Faq
+    public function match(string $query, string $language, ?Conversation $conversation = null): ?KbArticle
     {
         $best = $this->rankedWithFallback($query, $language, $conversation?->inbox)->first();
 
-        FaqQuery::create([
+        KbQuery::create([
             'conversation_id' => $conversation?->id,
             'query_text' => $query,
             'language' => $language,
-            'matched_faq_id' => $best?->id,
+            'matched_kb_article_id' => $best?->id,
         ]);
 
         if ($best !== null) {
@@ -40,7 +40,7 @@ class FaqMatcher
             return $best;
         }
 
-        $this->webhooks->dispatch(WebhookEvent::FaqMissed, [
+        $this->webhooks->dispatch(WebhookEvent::KbMissed, [
             'query' => $query,
             'language' => $language,
             'conversation' => $conversation?->uuid,
@@ -54,20 +54,20 @@ class FaqMatcher
      * Read-only variant of match() for agent-facing suggestions: the same
      * ranking and fallback language, but nothing is logged, counted or fired.
      *
-     * @return Collection<int, Faq>
+     * @return Collection<int, KbArticle>
      */
     public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3): Collection
     {
         return $this->rankedWithFallback($query, $language, $inbox)
             ->take($limit)
-            ->each(fn (Faq $faq) => $faq->loadMissing('group.category', 'group.currentDocument'))
+            ->each(fn (KbArticle $article) => $article->loadMissing('group.category', 'group.currentDocument'))
             ->values();
     }
 
     /**
      * Ranked matches in the first language that yields any.
      *
-     * @return Collection<int, Faq>
+     * @return Collection<int, KbArticle>
      */
     private function rankedWithFallback(string $query, string $language, ?Inbox $inbox): Collection
     {
@@ -83,10 +83,10 @@ class FaqMatcher
     }
 
     /**
-     * Visible FAQs in one language with at least one keyword hit, best first
+     * Visible articles in one language with at least one keyword hit, best first
      * (score, then usage).
      *
-     * @return Collection<int, Faq>
+     * @return Collection<int, KbArticle>
      */
     private function ranked(string $query, string $language, ?Inbox $inbox): Collection
     {
@@ -96,28 +96,28 @@ class FaqMatcher
             return collect();
         }
 
-        return Faq::query()
+        return KbArticle::query()
             ->visibleTo($inbox)
             ->language($language)
             ->get()
-            ->map(fn (Faq $faq) => ['faq' => $faq, 'score' => $this->score($faq, $tokens)])
+            ->map(fn (KbArticle $article) => ['article' => $article, 'score' => $this->score($article, $tokens)])
             ->filter(fn (array $candidate) => $candidate['score'] > 0)
-            ->sort(fn (array $a, array $b) => [$b['score'], $b['faq']->usage_count] <=> [$a['score'], $a['faq']->usage_count])
-            ->map(fn (array $candidate) => $candidate['faq'])
+            ->sort(fn (array $a, array $b) => [$b['score'], $b['article']->usage_count] <=> [$a['score'], $a['article']->usage_count])
+            ->map(fn (array $candidate) => $candidate['article'])
             ->values();
     }
 
     /**
-     * Score = number of FAQ keywords fully present in the query. Multi-word
+     * Score = number of KB article keywords fully present in the query. Multi-word
      * keywords require every word to appear.
      *
      * @param  list<string>  $tokens
      */
-    private function score(Faq $faq, array $tokens): int
+    private function score(KbArticle $article, array $tokens): int
     {
         $score = 0;
 
-        foreach ($faq->keywords ?? [] as $keyword) {
+        foreach ($article->keywords ?? [] as $keyword) {
             $keywordTokens = $this->tokenize($keyword);
 
             if ($keywordTokens !== [] && array_intersect($keywordTokens, $tokens) === $keywordTokens) {

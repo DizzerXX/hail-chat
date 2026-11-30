@@ -5,9 +5,9 @@ namespace Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\FaqCategory>
+ * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\KbCategory>
  */
-class FaqCategoryFactory extends Factory
+class KbCategoryFactory extends Factory
 {
     /**
      * @return array<string, mixed>

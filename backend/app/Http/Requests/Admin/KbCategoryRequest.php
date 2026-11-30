@@ -4,7 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class FaqCategoryRequest extends FormRequest
+class KbCategoryRequest extends FormRequest
 {
     public function authorize(): bool
     {

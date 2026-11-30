@@ -13,13 +13,13 @@ use App\Events\MessageSent;
 use App\Http\Resources\ConversationResource;
 use App\Models\Agent;
 use App\Models\Contact;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\Inbox;
 use App\Models\Message;
 use App\Models\Team;
-use App\Services\Faq\FaqMatcher;
+use App\Services\Kb\KbMatcher;
 use App\Services\WorkItems\WorkItemProviderResolver;
 use App\Services\Webhooks\WebhookDispatcher;
 use Illuminate\Http\UploadedFile;
@@ -32,7 +32,7 @@ class ConversationService
 {
     public function __construct(
         private WorkItemProviderResolver $providers,
-        private FaqMatcher $faqMatcher,
+        private KbMatcher $kbMatcher,
         private WebhookDispatcher $webhooks,
         private PreChatForm $preChat,
     ) {
@@ -40,7 +40,7 @@ class ConversationService
 
     /**
      * Start a conversation from the public widget: create it with the first
-     * visitor message, then either engage the FAQ bot or queue it for agents.
+     * visitor message, then either engage the KB article bot or queue it for agents.
      */
     public function start(Inbox $inbox, array $visitor, string $messageBody): Conversation
     {
@@ -69,7 +69,7 @@ class ConversationService
                 'body' => $messageBody,
             ]);
 
-            $this->recordViewedFaqs($conversation, $visitor['viewed_faq_ids'] ?? []);
+            $this->recordViewedKbArticles($conversation, $visitor['viewed_kb_article_ids'] ?? []);
 
             return [$conversation, $message];
         });
@@ -607,10 +607,10 @@ class ConversationService
 
     private function botRespond(Conversation $conversation, string $query): void
     {
-        $faq = $this->faqMatcher->match($query, $conversation->language, $conversation);
+        $article = $this->kbMatcher->match($query, $conversation->language, $conversation);
 
-        if ($faq !== null) {
-            $this->appendMessage($conversation, SenderType::Bot, $faq->answer, null, ['faq_id' => $faq->id]);
+        if ($article !== null) {
+            $this->appendMessage($conversation, SenderType::Bot, $article->answer, null, ['kb_article_id' => $article->id]);
 
             return;
         }
@@ -623,14 +623,14 @@ class ConversationService
     }
 
     /**
-     * Link the FAQs the visitor opened before chatting. Ids the inbox can't
+     * Link the articles the visitor opened before chatting. Ids the inbox can't
      * show (unknown, unapproved, scoped elsewhere) are dropped silently. The
      * widget sends no timestamps, so the start time is used, offset by a
      * microsecond per row so the opening order survives.
      *
      * @param  array<int, mixed>  $ids
      */
-    private function recordViewedFaqs(Conversation $conversation, array $ids): void
+    private function recordViewedKbArticles(Conversation $conversation, array $ids): void
     {
         // Bound the work before touching the database: a forged request must not
         // become a huge whereIn. Only the first 50 visible ids are kept anyway.
@@ -640,7 +640,7 @@ class ConversationService
         }
 
         $visible = array_flip(
-            Faq::query()->visibleTo($conversation->inbox)->whereIn('id', $ids)->pluck('id')->all(),
+            KbArticle::query()->visibleTo($conversation->inbox)->whereIn('id', $ids)->pluck('id')->all(),
         );
 
         $at = now();
@@ -650,7 +650,7 @@ class ConversationService
             $rows[$id] = ['viewed_at' => $at->copy()->addMicroseconds($i)->format('Y-m-d H:i:s.u')];
         }
 
-        $conversation->viewedFaqs()->attach($rows);
+        $conversation->viewedKbArticles()->attach($rows);
     }
 
     /**
@@ -660,7 +660,7 @@ class ConversationService
      * @param  array<int, mixed>  $terms
      * @return list<string>
      */
-    private function cleanFaqSearches(array $terms): array
+    private function cleanKbSearches(array $terms): array
     {
         $kept = [];
         foreach ($terms as $term) {
@@ -686,10 +686,10 @@ class ConversationService
     {
         $meta = $visitor['meta'] ?? [];
         // Only the server's own cleaned copy may land here, never a client-supplied meta key.
-        unset($meta['faq_searches']);
-        $searches = $this->cleanFaqSearches($visitor['faq_searches'] ?? []);
+        unset($meta['kb_searches']);
+        $searches = $this->cleanKbSearches($visitor['kb_searches'] ?? []);
         if ($searches !== []) {
-            $meta['faq_searches'] = $searches;
+            $meta['kb_searches'] = $searches;
         }
         $answers = $visitor['fields'] ?? [];
 

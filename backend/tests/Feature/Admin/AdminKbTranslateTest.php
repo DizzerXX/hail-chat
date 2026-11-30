@@ -3,9 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Contracts\TranslationDriver;
-use App\Enums\FaqStatus;
+use App\Enums\KbArticleStatus;
 use App\Exceptions\TranslationException;
-use App\Models\Faq;
+use App\Models\KbArticle;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-class AdminFaqTranslateTest extends TestCase
+class AdminKbTranslateTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -38,21 +38,21 @@ class AdminFaqTranslateTest extends TestCase
         });
     }
 
-    private function source(): Faq
+    private function source(): KbArticle
     {
-        return Faq::create([
+        return KbArticle::create([
             'translation_group' => $this->group,
             'language' => 'ms',
             'question' => 'Apa itu?',
             'answer' => 'Ini jawapan.',
             'keywords' => ['kata', 'laluan'],
-            'status' => FaqStatus::Approved->value,
+            'status' => KbArticleStatus::Approved->value,
         ]);
     }
 
     private function url(?string $group = null): string
     {
-        return '/api/v1/admin/faqs/'.($group ?? $this->group).'/translate';
+        return '/api/v1/admin/kb/articles/'.($group ?? $this->group).'/translate';
     }
 
     public function test_translate_creates_in_review_target(): void
@@ -67,43 +67,43 @@ class AdminFaqTranslateTest extends TestCase
             ->assertJsonPath('data.translations.en.status', 'in_review')
             ->assertJsonPath('data.translations.ms.status', 'approved');
 
-        $this->assertSame(FaqStatus::InReview, Faq::where('language', 'en')->firstOrFail()->status);
+        $this->assertSame(KbArticleStatus::InReview, KbArticle::where('language', 'en')->firstOrFail()->status);
     }
 
     public function test_translate_overwrites_unapproved_target(): void
     {
         $this->source();
-        Faq::create([
+        KbArticle::create([
             'translation_group' => $this->group,
             'language' => 'en',
             'question' => 'Old',
             'answer' => 'Old answer',
             'keywords' => [],
-            'status' => FaqStatus::Draft->value,
+            'status' => KbArticleStatus::Draft->value,
         ]);
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertOk();
 
-        $this->assertSame(1, Faq::where('language', 'en')->count());
-        $this->assertSame('[en] Apa itu?', Faq::where('language', 'en')->firstOrFail()->question);
+        $this->assertSame(1, KbArticle::where('language', 'en')->count());
+        $this->assertSame('[en] Apa itu?', KbArticle::where('language', 'en')->firstOrFail()->question);
     }
 
     public function test_translate_refuses_to_overwrite_approved(): void
     {
         $this->source();
-        Faq::create([
+        KbArticle::create([
             'translation_group' => $this->group,
             'language' => 'en',
             'question' => 'Keep me',
             'answer' => 'Approved text',
             'keywords' => [],
-            'status' => FaqStatus::Approved->value,
+            'status' => KbArticleStatus::Approved->value,
         ]);
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
             ->assertStatus(409);
 
-        $this->assertSame('Keep me', Faq::where('language', 'en')->firstOrFail()->question);
+        $this->assertSame('Keep me', KbArticle::where('language', 'en')->firstOrFail()->question);
     }
 
     public function test_translator_failure_returns_502_and_writes_nothing(): void
@@ -120,7 +120,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertStatus(502)
             ->assertJsonPath('message', 'Translation server unreachable.');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_disabled_translation_returns_503_and_writes_nothing(): void
@@ -132,7 +132,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertStatus(503)
             ->assertJsonPath('message', 'Translation is not configured.');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_method_none_returns_503_and_writes_nothing(): void
@@ -144,7 +144,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertStatus(503)
             ->assertJsonPath('message', 'Translation is not configured.');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_empty_translation_is_unprocessable_and_writes_nothing(): void
@@ -161,7 +161,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Translation returned empty text.');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_same_source_and_target_is_unprocessable(): void
@@ -206,7 +206,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_agent_without_faqs_manage_is_forbidden(): void
+    public function test_agent_without_kb_manage_is_forbidden(): void
     {
         $this->source();
         Sanctum::actingAs(User::factory()->for(Role::where('name', 'agent')->first())->create());
@@ -214,9 +214,9 @@ class AdminFaqTranslateTest extends TestCase
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertForbidden();
     }
 
-    private function target(FaqStatus $status): Faq
+    private function target(KbArticleStatus $status): KbArticle
     {
-        return Faq::create([
+        return KbArticle::create([
             'translation_group' => $this->group,
             'language' => 'en',
             'question' => 'Keep me',
@@ -229,7 +229,7 @@ class AdminFaqTranslateTest extends TestCase
     public function test_approved_target_never_reaches_the_translator(): void
     {
         $this->source();
-        $this->target(FaqStatus::Approved);
+        $this->target(KbArticleStatus::Approved);
         $calls = new \ArrayObject();
         $this->app->bind(TranslationDriver::class, fn () => new class ($calls) implements TranslationDriver {
             public function __construct(private \ArrayObject $calls)
@@ -252,7 +252,7 @@ class AdminFaqTranslateTest extends TestCase
     public function test_target_approved_during_translation_is_not_overwritten(): void
     {
         $this->source();
-        $target = $this->target(FaqStatus::Draft);
+        $target = $this->target(KbArticleStatus::Draft);
         // Another admin approves the target while the translator is busy.
         $this->app->bind(TranslationDriver::class, fn () => new class ($target->id) implements TranslationDriver {
             public function __construct(private int $id)
@@ -261,7 +261,7 @@ class AdminFaqTranslateTest extends TestCase
 
             public function translate(string $text, string $source, string $target): string
             {
-                Faq::whereKey($this->id)->update(['status' => FaqStatus::Approved->value]);
+                KbArticle::whereKey($this->id)->update(['status' => KbArticleStatus::Approved->value]);
 
                 return "[{$target}] {$text}";
             }
@@ -270,7 +270,7 @@ class AdminFaqTranslateTest extends TestCase
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(409);
 
         $fresh = $target->fresh();
-        $this->assertSame(FaqStatus::Approved, $fresh->status);
+        $this->assertSame(KbArticleStatus::Approved, $fresh->status);
         $this->assertSame('Keep me', $fresh->question);
     }
 
@@ -292,13 +292,13 @@ class AdminFaqTranslateTest extends TestCase
             ->assertStatus(502)
             ->assertJsonPath('message', 'Keyword failed.');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_failure_leaves_an_existing_unapproved_target_unchanged(): void
     {
         $this->source();
-        $target = $this->target(FaqStatus::Draft);
+        $target = $this->target(KbArticleStatus::Draft);
         $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
             public function translate(string $text, string $source, string $target): string
             {
@@ -311,7 +311,7 @@ class AdminFaqTranslateTest extends TestCase
         $fresh = $target->fresh();
         $this->assertSame('Keep me', $fresh->question);
         $this->assertSame(['old'], $fresh->keywords);
-        $this->assertSame(FaqStatus::Draft, $fresh->status);
+        $this->assertSame(KbArticleStatus::Draft, $fresh->status);
     }
 
     public function test_overlong_translated_question_is_unprocessable_and_writes_nothing(): void
@@ -328,7 +328,7 @@ class AdminFaqTranslateTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Translated question is too long (max 500).');
 
-        $this->assertSame(0, Faq::where('language', 'en')->count());
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
     public function test_duplicate_translated_keywords_are_stored_once(): void

@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\FaqStatus;
+use App\Enums\KbArticleStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-class FaqGroupRequest extends FormRequest
+class KbArticleGroupRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -20,10 +20,10 @@ class FaqGroupRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'category_id' => ['nullable', 'integer', Rule::exists('faq_categories', 'id')],
+            'category_id' => ['nullable', 'integer', Rule::exists('kb_categories', 'id')],
             'slug' => [
                 'nullable', 'string', 'alpha_dash', 'max:120',
-                Rule::unique('faq_groups', 'slug')->ignore($this->route('translationGroup'), 'translation_group'),
+                Rule::unique('kb_article_groups', 'slug')->ignore($this->route('translationGroup'), 'translation_group'),
             ],
             'inbox_id' => ['nullable', 'integer', Rule::exists('inboxes', 'id')],
             'reviewer_notes' => ['nullable', 'string', 'max:5000'],
@@ -36,7 +36,7 @@ class FaqGroupRequest extends FormRequest
             $rules["translations.$language.answer"] = ["required_with:translations.$language", 'string', 'max:10000'];
             $rules["translations.$language.keywords"] = ['nullable', 'array', 'max:20'];
             $rules["translations.$language.keywords.*"] = ['string', 'max:100'];
-            $rules["translations.$language.status"] = ['nullable', Rule::enum(FaqStatus::class)];
+            $rules["translations.$language.status"] = ['nullable', Rule::enum(KbArticleStatus::class)];
         }
 
         return $rules;

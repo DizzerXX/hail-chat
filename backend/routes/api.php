@@ -3,11 +3,12 @@
 use App\Http\Controllers\Api\V1\Admin\AgentDirectoryController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\CannedResponseController as AdminCannedResponseController;
+use App\Http\Controllers\Api\V1\Admin\ChatSettingsController;
 use App\Http\Controllers\Api\V1\Admin\ConversationController as AdminConversationController;
-use App\Http\Controllers\Api\V1\Admin\FaqCategoryController;
-use App\Http\Controllers\Api\V1\Admin\FaqDocumentController as AdminFaqDocumentController;
-use App\Http\Controllers\Api\V1\Admin\FaqGroupController;
 use App\Http\Controllers\Api\V1\Admin\InboxController as AdminInboxController;
+use App\Http\Controllers\Api\V1\Admin\KbArticleController;
+use App\Http\Controllers\Api\V1\Admin\KbCategoryController;
+use App\Http\Controllers\Api\V1\Admin\KbDocumentController as AdminKbDocumentController;
 use App\Http\Controllers\Api\V1\Admin\LicenseController;
 use App\Http\Controllers\Api\V1\Admin\MitelQueueController;
 use App\Http\Controllers\Api\V1\Admin\RoutingRuleController;
@@ -23,12 +24,11 @@ use App\Http\Controllers\Api\V1\Agent\ConversationController as AgentConversatio
 use App\Http\Controllers\Api\V1\Agent\InboxController as AgentInboxController;
 use App\Http\Controllers\Api\V1\Agent\TranslationController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
-use App\Http\Controllers\Api\V1\Admin\ChatSettingsController;
 use App\Http\Controllers\Api\V1\Public\AppConfigController as PublicAppConfigController;
 use App\Http\Controllers\Api\V1\Public\AttachmentController as PublicAttachmentController;
 use App\Http\Controllers\Api\V1\Public\ConversationController as PublicConversationController;
-use App\Http\Controllers\Api\V1\Public\FaqController as PublicFaqController;
-use App\Http\Controllers\Api\V1\Public\FaqDocumentController as PublicFaqDocumentController;
+use App\Http\Controllers\Api\V1\Public\KbArticleController as PublicKbArticleController;
+use App\Http\Controllers\Api\V1\Public\KbDocumentController as PublicKbDocumentController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -36,10 +36,10 @@ Route::prefix('v1')->group(function () {
     Route::prefix('public')->group(function () {
         Route::post('/inboxes/{inbox:slug}/conversations', [PublicConversationController::class, 'store'])
             ->middleware('throttle:chat-start');
-        Route::get('/inboxes/{inbox:slug}/faqs', [PublicFaqController::class, 'index']);
-        Route::get('/faq-documents/{faqDocument:uuid}', [PublicFaqDocumentController::class, 'show'])
-            ->whereUuid('faqDocument')
-            ->middleware('throttle:faq-download');
+        Route::get('/inboxes/{inbox:slug}/kb-articles', [PublicKbArticleController::class, 'index']);
+        Route::get('/kb-documents/{kbDocument:uuid}', [PublicKbDocumentController::class, 'show'])
+            ->whereUuid('kbDocument')
+            ->middleware('throttle:kb-download');
         Route::get('/app-config', [PublicAppConfigController::class, 'show']);
         Route::get('/conversations/{conversation}', [PublicConversationController::class, 'show']);
         Route::post('/conversations/{conversation}/messages', [PublicConversationController::class, 'message']);
@@ -100,12 +100,12 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:messages.send');
         Route::get('/canned-responses', [AgentCannedResponseController::class, 'index'])
             ->middleware('permission:messages.send');
-        Route::get('/conversations/{conversation}/faq-suggestions', [AgentConversationController::class, 'faqSuggestions'])
-            ->middleware('permission:faqs.view');
-        Route::get('/conversations/{conversation}/faqs', [AgentConversationController::class, 'faqs'])
-            ->middleware('permission:faqs.view');
-        Route::post('/conversations/{conversation}/faqs/{faq}/used', [AgentConversationController::class, 'faqUsed'])
-            ->middleware('permission:faqs.view');
+        Route::get('/conversations/{conversation}/kb/suggestions', [AgentConversationController::class, 'kbSuggestions'])
+            ->middleware('permission:kb.view');
+        Route::get('/conversations/{conversation}/kb/articles', [AgentConversationController::class, 'kbArticles'])
+            ->middleware('permission:kb.view');
+        Route::post('/conversations/{conversation}/kb/articles/{article}/used', [AgentConversationController::class, 'kbUsed'])
+            ->middleware('permission:kb.view');
         Route::put('/status', [AgentStatusController::class, 'update']);
     });
 
@@ -171,21 +171,21 @@ Route::prefix('v1')->group(function () {
             Route::put('/chat-settings', [ChatSettingsController::class, 'update']);
         });
 
-        Route::middleware('permission:faqs.manage')->group(function () {
-            Route::get('/faqs/inboxes', [FaqGroupController::class, 'inboxes']);
-            Route::get('/faqs', [FaqGroupController::class, 'index']);
-            Route::post('/faqs', [FaqGroupController::class, 'store']);
-            Route::put('/faqs/{translationGroup}', [FaqGroupController::class, 'update']);
-            Route::delete('/faqs/{translationGroup}', [FaqGroupController::class, 'destroy']);
-            Route::post('/faqs/{translationGroup}/translate', [FaqGroupController::class, 'translate'])->whereUuid('translationGroup');
-            Route::get('/faqs/{translationGroup}/documents', [AdminFaqDocumentController::class, 'index'])->whereUuid('translationGroup');
-            Route::post('/faqs/{translationGroup}/document', [AdminFaqDocumentController::class, 'store'])->whereUuid('translationGroup');
-            Route::delete('/faqs/{translationGroup}/documents/{faqDocument}', [AdminFaqDocumentController::class, 'destroy'])
-                ->whereUuid('translationGroup')->whereNumber('faqDocument');
-            Route::get('/faq-categories', [FaqCategoryController::class, 'index']);
-            Route::post('/faq-categories', [FaqCategoryController::class, 'store']);
-            Route::put('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'update']);
-            Route::delete('/faq-categories/{faqCategory}', [FaqCategoryController::class, 'destroy']);
+        Route::middleware('permission:kb.manage')->group(function () {
+            Route::get('/kb/articles/inboxes', [KbArticleController::class, 'inboxes']);
+            Route::get('/kb/articles', [KbArticleController::class, 'index']);
+            Route::post('/kb/articles', [KbArticleController::class, 'store']);
+            Route::put('/kb/articles/{translationGroup}', [KbArticleController::class, 'update']);
+            Route::delete('/kb/articles/{translationGroup}', [KbArticleController::class, 'destroy']);
+            Route::post('/kb/articles/{translationGroup}/translate', [KbArticleController::class, 'translate'])->whereUuid('translationGroup');
+            Route::get('/kb/articles/{translationGroup}/documents', [AdminKbDocumentController::class, 'index'])->whereUuid('translationGroup');
+            Route::post('/kb/articles/{translationGroup}/document', [AdminKbDocumentController::class, 'store'])->whereUuid('translationGroup');
+            Route::delete('/kb/articles/{translationGroup}/documents/{kbDocument}', [AdminKbDocumentController::class, 'destroy'])
+                ->whereUuid('translationGroup')->whereNumber('kbDocument');
+            Route::get('/kb/categories', [KbCategoryController::class, 'index']);
+            Route::post('/kb/categories', [KbCategoryController::class, 'store']);
+            Route::put('/kb/categories/{kbCategory}', [KbCategoryController::class, 'update']);
+            Route::delete('/kb/categories/{kbCategory}', [KbCategoryController::class, 'destroy']);
         });
 
         Route::middleware('permission:canned_responses.manage')->group(function () {

@@ -37,13 +37,13 @@ class AdminAccessTest extends TestCase
         $this->getJson('/api/v1/admin/analytics')->assertForbidden();
         $this->getJson('/api/v1/admin/users')->assertForbidden();
 
-        // Supervisors: teams/agents/faqs/analytics but not inboxes/webhooks/routing.
+        // Supervisors: teams/agents/kb/analytics but not inboxes/webhooks/routing.
         $supervisor = User::factory()->for(Role::where('name', 'supervisor')->first())->create();
         Sanctum::actingAs($supervisor);
 
         $this->getJson('/api/v1/admin/teams')->assertOk();
         $this->getJson('/api/v1/admin/users')->assertOk();
-        $this->getJson('/api/v1/admin/faqs')->assertOk();
+        $this->getJson('/api/v1/admin/kb/articles')->assertOk();
         $this->getJson('/api/v1/admin/analytics')->assertOk();
         $this->getJson('/api/v1/admin/inboxes')->assertForbidden();
         $this->getJson('/api/v1/admin/webhooks')->assertForbidden();

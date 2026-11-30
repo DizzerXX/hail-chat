@@ -84,19 +84,19 @@ class WebhookDispatchTest extends TestCase
         $this->assertSame($global->id, WebhookDelivery::sole()->webhook_id);
     }
 
-    public function test_faq_missed_fires_with_the_query(): void
+    public function test_kb_article_missed_fires_with_the_query(): void
     {
         Http::fake(['*' => Http::response()]);
 
         $inbox = Inbox::factory()->create();
-        Webhook::factory()->create(['events' => [WebhookEvent::FaqMissed->value]]);
+        Webhook::factory()->create(['events' => [WebhookEvent::KbMissed->value]]);
 
         $this->postJson("/api/v1/public/inboxes/{$inbox->slug}/conversations", [
             'message' => 'Soalan tanpa jawapan',
         ])->assertCreated();
 
         $delivery = WebhookDelivery::sole();
-        $this->assertSame('faq.missed', $delivery->event);
+        $this->assertSame('kb.missed', $delivery->event);
         $this->assertSame('Soalan tanpa jawapan', $delivery->payload['data']['query']);
         $this->assertNotNull($delivery->payload['data']['conversation']);
     }
