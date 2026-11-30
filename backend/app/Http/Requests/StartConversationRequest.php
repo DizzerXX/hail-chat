@@ -31,9 +31,9 @@ class StartConversationRequest extends FormRequest
             'language' => ['nullable', 'string', Rule::in(config('tdechat.languages'))],
             'meta' => ['nullable', 'array'],
             // What the visitor read / searched on the widget's KB article screen first.
-            'viewed_kb_article_ids' => ['nullable', 'array'],
+            'viewed_kb_article_ids' => ['nullable', 'array', 'max:1000'],
             'viewed_kb_article_ids.*' => ['integer'],
-            'kb_searches' => ['nullable', 'array'],
+            'kb_searches' => ['nullable', 'array', 'max:1000'],
             'kb_searches.*' => ['nullable', 'string', 'max:200'],
             // Custom field answers, keyed by field key.
             'fields' => ['nullable', 'array'],

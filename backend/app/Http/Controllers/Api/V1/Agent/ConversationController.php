@@ -16,6 +16,7 @@ use App\Http\Resources\MessageResource;
 use App\Models\Agent;
 use App\Models\Conversation;
 use App\Models\KbArticle;
+use App\Models\KbDocument;
 use App\Models\Team;
 use App\Services\ConversationService;
 use App\Services\Kb\KbMatcher;
@@ -25,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConversationController extends Controller
 {
@@ -296,6 +298,30 @@ class ConversationController extends Controller
         $article->increment('usage_count');
 
         return response()->noContent();
+    }
+
+    /**
+     * Stream a KB document to an agent: the current version of a group they can
+     * see for this inbox, agents-only included. Not a customer download, so no
+     * webhook and no kb-download throttle.
+     */
+    public function kbDocument(Request $request, Conversation $conversation, KbDocument $kbDocument): StreamedResponse
+    {
+        $this->authorizeView($request, $conversation);
+
+        $group = $kbDocument->group()->first();
+
+        abort_unless(
+            $group !== null
+                && $group->currentDocument()->value('id') === $kbDocument->id
+                && KbArticle::query()
+                    ->visibleTo($conversation->inbox, true)
+                    ->where('translation_group', $group->translation_group)
+                    ->exists(),
+            404,
+        );
+
+        return $kbDocument->download();
     }
 
     public function kbSendDocument(Request $request, Conversation $conversation, KbArticle $article): JsonResponse

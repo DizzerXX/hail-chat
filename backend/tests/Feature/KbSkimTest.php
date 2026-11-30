@@ -108,15 +108,40 @@ class KbSkimTest extends TestCase
         $this->assertSame(array_slice($ids, 0, 50), $this->viewedIds($uuid));
     }
 
+    public function test_chat_start_with_1001_viewed_ids_is_422(): void
+    {
+        $this->start(['viewed_kb_article_ids' => range(1, 1001)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('viewed_kb_article_ids');
+    }
+
+    public function test_chat_start_with_1001_searches_is_422(): void
+    {
+        $this->start(['kb_searches' => array_map(fn ($i) => "t$i", range(1, 1001))])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('kb_searches');
+    }
+
+    public function test_1000_ids_still_start_and_truncate_to_fifty(): void
+    {
+        $real = KbArticle::factory()->count(60)->create()->pluck('id')->all();
+        $ids = array_merge($real, range(1_000_000, 1_000_000 + 939));
+        $this->assertCount(1000, $ids);
+
+        $uuid = $this->start(['viewed_kb_article_ids' => $ids])->assertCreated()->json('data.uuid');
+
+        $this->assertSame(array_slice($real, 0, 50), $this->viewedIds($uuid));
+    }
+
     public function test_a_forged_flood_of_viewed_ids_is_sliced_before_the_query(): void
     {
         $early = KbArticle::factory()->create();
         $late = KbArticle::factory()->create();
 
-        // A few thousand distinct ids (Laravel's per-item validation makes 70,000
-        // take ~17s here; the pre-slice is what is under test, not the count).
-        // The real articles sit at index 0 and 300, so only the first survives the slice.
-        $ids = range(1_000_000, 1_002_997);
+        // The most the request cap allows (1000 ids); the pre-slice to 200 is what
+        // is under test. The real articles sit at index 0 and 300, so only the first
+        // survives the slice.
+        $ids = range(1_000_000, 1_000_997);
         array_splice($ids, 300, 0, [$late->id]);
         array_unshift($ids, $early->id);
 

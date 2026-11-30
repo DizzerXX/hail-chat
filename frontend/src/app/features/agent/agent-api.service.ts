@@ -136,6 +136,14 @@ export class AgentApiService {
       .pipe(map((response) => response.data));
   }
 
+  /** A KB document as a blob; the Bearer token rules out a plain href. */
+  kbDocumentBlob(conversationUuid: string, documentUuid: string): Observable<Blob> {
+    return this.http.get(
+      `${api}/agent/conversations/${conversationUuid}/kb/documents/${encodeURIComponent(documentUuid)}`,
+      { responseType: 'blob' },
+    );
+  }
+
   translateMessage(uuid: string, messageId: number, target?: string): Observable<{ data: Message }> {
     return this.http.post<{ data: Message }>(
       `${api}/agent/conversations/${uuid}/messages/${messageId}/translate`,

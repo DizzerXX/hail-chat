@@ -4,7 +4,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { environment } from '../../../environments/environment';
 import { Conversation, PublicKbArticle } from '../../core/api-types';
 import { AgentApiService } from './agent-api.service';
 
@@ -120,14 +119,9 @@ import { AgentApiService } from './agent-api.service';
       @if (expanded() === key) {
         <p class="answer">{{ article.answer }}</p>
         @if (article.document; as doc) {
-          <a
-            class="doc"
-            data-testid="document-link"
-            target="_blank"
-            rel="noopener noreferrer"
-            [href]="documentUrl(doc.uuid)"
-            >{{ doc.name }}</a
-          >
+          <button type="button" class="doc" data-testid="document-link" (click)="downloadDocument(doc)">
+            {{ doc.name }}
+          </button>
         }
         <button
           matButton
@@ -231,9 +225,16 @@ import { AgentApiService } from './agent-api.service';
     .doc {
       display: block;
       margin: 6px 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      font: inherit;
       font-size: 13px;
       color: var(--tde-accent);
+      text-align: left;
+      text-decoration: underline;
       word-break: break-all;
+      cursor: pointer;
     }
     .empty {
       margin: 8px 0;
@@ -296,8 +297,43 @@ export class KbTab {
     });
   }
 
-  protected documentUrl(uuid: string): string {
-    return `${environment.apiUrl}/api/v1/public/kb-documents/${encodeURIComponent(uuid)}`;
+  /** Fetch through the API (Bearer auth), then save via a temporary link. */
+  protected downloadDocument(doc: { uuid: string; name: string }): void {
+    this.api.kbDocumentBlob(this.conversation().uuid, doc.uuid).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = doc.name;
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: async (failure: HttpErrorResponse) => {
+        this.snackBar.open(await this.errorMessage(failure), 'Dismiss', { duration: 4000 });
+      },
+    });
+  }
+
+  private readBlob(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+  }
+
+  /** A blob request delivers the JSON error body as a Blob; read the message out of it. */
+  private async errorMessage(failure: HttpErrorResponse): Promise<string> {
+    try {
+      const body = failure.error instanceof Blob ? JSON.parse(await this.readBlob(failure.error)) : failure.error;
+      if (typeof body?.message === 'string' && body.message !== '') {
+        return body.message;
+      }
+    } catch {
+      // Not JSON; fall through to the generic text.
+    }
+    return failure.status === 404 ? 'This document is no longer available.' : 'Could not download the document.';
   }
 
   protected toggle(key: string): void {

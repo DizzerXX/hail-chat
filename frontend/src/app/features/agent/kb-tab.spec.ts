@@ -51,6 +51,7 @@ const el = (fixture: ComponentFixture<KbTab>): HTMLElement => fixture.nativeElem
 
 describe('KbTab', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     TestBed.inject(HttpTestingController).verify();
   });
@@ -277,15 +278,67 @@ describe('KbTab', () => {
     const toggles = el(fixture).querySelectorAll('[data-testid="article-toggle"]');
     (toggles[0] as HTMLElement).click();
     fixture.detectChanges();
-    const link = el(fixture).querySelector('[data-testid="document-link"]') as HTMLAnchorElement;
+    const link = el(fixture).querySelector('[data-testid="document-link"]') as HTMLElement;
     expect(link.textContent?.trim()).toBe('guide.pdf');
-    expect(link.getAttribute('href')).toMatch(/\/api\/v1\/public\/kb-documents\/d-uuid$/);
-    expect(link.target).toBe('_blank');
-    expect(link.rel).toBe('noopener noreferrer');
+    // Not a public href: agent auth is a Bearer header, so the download goes through the API.
+    expect(link.getAttribute('href')).toBeNull();
 
     (toggles[1] as HTMLElement).click();
     fixture.detectChanges();
     expect(el(fixture).querySelector('[data-testid="document-link"]')).toBeNull();
+  });
+
+  it('kb tab document link downloads via agent api not public url', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/kb/suggestions')).flush({ data: [] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/kb/articles'))
+      .flush({ data: [{ ...article(1, 'With doc'), document: { uuid: 'd-uuid', name: 'guide.pdf', size: 10 } }] });
+    await settle(fixture);
+    (el(fixture).querySelector('[data-testid="article-toggle"]') as HTMLElement).click();
+    fixture.detectChanges();
+
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:doc');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    let download: string | null = null;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      download = this.download;
+      expect(this.href).toBe('blob:doc');
+    });
+
+    (el(fixture).querySelector('[data-testid="document-link"]') as HTMLElement).click();
+    const req = http.expectOne((r) => r.url.endsWith('/agent/conversations/abc/kb/documents/d-uuid'));
+    expect(req.request.url).not.toContain('/public/');
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['x'], { type: 'application/pdf' }));
+    await settle(fixture);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(download).toBe('guide.pdf');
+    expect(revoke).toHaveBeenCalledWith('blob:doc');
+    vi.restoreAllMocks();
+  });
+
+  it('shows the API error when the document download fails', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/kb/suggestions')).flush({ data: [] });
+    http
+      .expectOne((r) => r.url.endsWith('/abc/kb/articles'))
+      .flush({ data: [{ ...article(1, 'With doc'), document: { uuid: 'd-uuid', name: 'guide.pdf', size: 10 } }] });
+    await settle(fixture);
+    (el(fixture).querySelector('[data-testid="article-toggle"]') as HTMLElement).click();
+    fixture.detectChanges();
+    const open = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+
+    (el(fixture).querySelector('[data-testid="document-link"]') as HTMLElement).click();
+    http
+      .expectOne((r) => r.url.endsWith('/kb/documents/d-uuid'))
+      .flush(new Blob([JSON.stringify({ message: 'Document is gone.' })], { type: 'application/json' }), {
+        status: 404,
+        statusText: 'Not Found',
+      });
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith('Document is gone.', 'Dismiss', expect.anything()));
   });
 
   it('tags agents-only articles', async () => {

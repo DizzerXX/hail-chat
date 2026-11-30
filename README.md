@@ -962,6 +962,20 @@ Cache, queue and sessions **run on Redis by default** (`CACHE_STORE`, `QUEUE_CON
 `QUEUE_CONNECTION`; restart the worker after changing it). Cache lives on Redis DB 1 and queue
 on DB 0, so flushing the cache never touches queued jobs.
 
+### Trusted proxies
+
+nginx (or any load balancer) sits in front of PHP, so by default every request arrives from the
+proxy's address and the per-IP rate limits (chat start, document download, login) all share one
+bucket. Set `TRUSTED_PROXIES` in `backend/.env` to the proxy's address so Laravel believes its
+`X-Forwarded-For`:
+
+- empty or unset (default): trust no proxy; the client IP is the socket address.
+- `*`: trust every caller. Only safe when PHP-FPM is reachable solely through your proxy.
+- otherwise a comma-separated list of IPs or CIDRs, e.g. `127.0.0.1,10.0.0.0/8`.
+
+`bootstrap/app.php` reads this with `env()` at boot, before config is cached, so it works with
+`php artisan config:cache`, but it is not a `config()` value. Restart php-fpm after changing it.
+
 ### Post-deploy checklist
 
 - Change the seeded `admin@tdechat.test` password, or delete the account.

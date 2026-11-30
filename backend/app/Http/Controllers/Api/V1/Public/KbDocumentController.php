@@ -32,9 +32,7 @@ class KbDocumentController extends Controller
             404,
         );
 
-        $disk = Storage::disk($kbDocument->disk);
-
-        abort_unless($disk->exists($kbDocument->path), 404);
+        abort_unless(Storage::disk($kbDocument->disk)->exists($kbDocument->path), 404);
 
         // The file is served every time; the webhook fires once per IP and
         // document per 10 minutes, and never for HEAD probes or keyed
@@ -52,17 +50,6 @@ class KbDocumentController extends Controller
             ], $group->inbox);
         }
 
-        return $disk->response($kbDocument->path, $this->headerName($kbDocument->name), [
-            'Content-Type' => $kbDocument->mime_type,
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'attachment');
-    }
-
-    /** Strip control characters, quotes, separators and '%' so the name is safe in a header. */
-    private function headerName(string $name): string
-    {
-        $safe = trim(preg_replace('/[\x00-\x1F\x7F"\\\\\/%;]+/', '_', $name) ?? '');
-
-        return $safe === '' ? 'document' : $safe;
+        return $kbDocument->download();
     }
 }

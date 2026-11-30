@@ -21,6 +21,17 @@ return Application::configure(basePath: dirname(__DIR__))
             'license.valid' => \App\Http\Middleware\EnsureLicenseValid::class,
             'seat.valid' => \App\Http\Middleware\EnsureAgentSeat::class,
         ]);
+
+        // TRUSTED_PROXIES: empty = trust none (client IP is REMOTE_ADDR), '*' = trust
+        // all, otherwise a comma-separated list of IPs/CIDRs. Read with env() here
+        // because this runs before config is cached; behind a proxy that makes the
+        // rate limiters key on the real client IP via X-Forwarded-For.
+        $trusted = trim((string) env('TRUSTED_PROXIES', ''));
+        if ($trusted !== '') {
+            $middleware->trustProxies(at: $trusted === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trusted)), fn ($ip) => $ip !== '')));
+        }
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Upstream MiCC failures surface as 502 without leaking internals;

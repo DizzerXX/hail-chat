@@ -71,12 +71,14 @@ paths:
                 meta: { type: [object, 'null'], description: 'Free-form context (page URL, referrer, …)' }
                 viewed_kb_article_ids:
                   type: [array, 'null']
+                  maxItems: 1000
                   items: { type: integer }
-                  description: Knowledge Base article ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped. Extra items are ignored (first 50 kept).
+                  description: Knowledge Base article ids the visitor expanded on the widget before chatting, in order. Ids not visible to this inbox are silently dropped. Extra items are ignored (first 50 kept). More than 1000 items is a 422.
                 kb_searches:
                   type: [array, 'null']
+                  maxItems: 1000
                   items: { type: string, maxLength: 200 }
-                  description: Terms the visitor searched on the Knowledge Base article screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; extra items are ignored (first 20 kept). Stored in `meta.kb_searches` (agent-only).
+                  description: Terms the visitor searched on the Knowledge Base article screen. Trimmed, de-duplicated case-insensitively, and terms under 2 characters dropped; extra items are ignored (first 20 kept). More than 1000 items is a 422. Stored in `meta.kb_searches` (agent-only).
       responses:
         '201':
           description: Conversation created (messages included)
@@ -728,6 +730,30 @@ paths:
           schema: { type: integer }
       responses:
         '204': { description: Counted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/agent/conversations/{conversationUuid}/kb/documents/{documentUuid}:
+    get:
+      tags: [Agent]
+      summary: Preview a Knowledge Base document
+      description: >-
+        Streams the current version of a document whose article group is visible to the conversation's inbox, agents-only articles included, as an attachment (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`). Needs the Bearer token, so clients fetch it as a blob. Unlike the public download it fires no `kb.document_downloaded` webhook and is not throttled by `kb-download`. 404 for older versions, unapproved groups, or groups scoped to another inbox; 403 when the conversation is not viewable by the agent. Permission `kb.view`.
+      operationId: previewKbDocument
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ConversationUuid'
+        - name: documentUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
