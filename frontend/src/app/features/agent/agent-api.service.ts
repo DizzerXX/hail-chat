@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AgentProfile,
@@ -128,6 +128,12 @@ export class AgentApiService {
 
   kbUsed(uuid: string, id: number): Observable<unknown> {
     return this.http.post(`${api}/agent/conversations/${uuid}/kb/articles/${id}/used`, {});
+  }
+
+  kbSendDocument(uuid: string, articleId: number): Observable<Message> {
+    return this.http
+      .post<{ data: Message }>(`${api}/agent/conversations/${uuid}/kb/articles/${articleId}/send-document`, {})
+      .pipe(map((response) => response.data));
   }
 
   translateMessage(uuid: string, messageId: number, target?: string): Observable<{ data: Message }> {

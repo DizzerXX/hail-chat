@@ -11,7 +11,7 @@ import { AgentApiService } from './agent-api.service';
 /**
  * Right-panel knowledge base for the agent chat: what the visitor already read
  * and searched, suggested articles, and a searchable list. An agent can insert
- * an article's answer into the draft; nothing is ever sent from here.
+ * an article's answer into the draft; Send document is the only action that posts a message.
  */
 @Component({
   selector: 'app-kb-tab',
@@ -137,6 +137,16 @@ import { AgentApiService } from './agent-api.service';
         >
           Insert into reply
         </button>
+        @if (article.document) {
+          <button
+            matButton
+            data-testid="send-document"
+            [disabled]="!canInsert() || sending().has(article.id)"
+            (click)="sendDocument(article)"
+          >
+            Send document
+          </button>
+        }
       }
     </ng-template>
   `,
@@ -251,6 +261,8 @@ export class KbTab {
   protected readonly loaded = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly expanded = signal<string | null>(null);
+  /** Article ids with a send-document request in flight (blocks double sends). */
+  protected readonly sending = signal<ReadonlySet<number>>(new Set());
 
   protected readonly viewed = computed(() => this.conversation().viewed_kb_articles ?? []);
   protected readonly searches = computed(() => this.conversation().kb_searches ?? []);
@@ -317,6 +329,36 @@ export class KbTab {
     // Usage counting is best effort; a failure must never block the insert.
     this.api.kbUsed(this.conversation().uuid, article.id).subscribe({ error: () => undefined });
     this.insert.emit(article.answer);
+  }
+
+  protected sendDocument(article: PublicKbArticle): void {
+    if (!this.canInsert() || this.sending().has(article.id)) {
+      return;
+    }
+    this.setSending(article.id, true);
+    // The sent message reaches the thread through the realtime channel.
+    this.api.kbSendDocument(this.conversation().uuid, article.id).subscribe({
+      next: () => {
+        this.setSending(article.id, false);
+        this.snackBar.open('Document sent', 'Dismiss', { duration: 3000 });
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.setSending(article.id, false);
+        this.snackBar.open(failure.error?.message ?? 'Could not send the document.', 'Dismiss', { duration: 4000 });
+      },
+    });
+  }
+
+  private setSending(id: number, on: boolean): void {
+    this.sending.update((current) => {
+      const next = new Set(current);
+      if (on) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }
 
   private reset(): void {

@@ -106,6 +106,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:kb.view');
         Route::post('/conversations/{conversation}/kb/articles/{article}/used', [AgentConversationController::class, 'kbUsed'])
             ->middleware('permission:kb.view');
+        Route::post('/conversations/{conversation}/kb/articles/{article}/send-document', [AgentConversationController::class, 'kbSendDocument'])
+            ->middleware('permission:kb.view');
         Route::put('/status', [AgentStatusController::class, 'update']);
     });
 

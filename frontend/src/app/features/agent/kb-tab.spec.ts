@@ -304,4 +304,65 @@ describe('KbTab', () => {
     expect(rows[0].querySelector('[data-testid="agents-only-tag"]')).toBeNull();
     expect(rows[1].querySelector('[data-testid="agents-only-tag"]')?.textContent).toContain('Agents only');
   });
+  describe('send document', () => {
+    const withDoc = { ...article(1, 'With doc'), document: { uuid: 'd-uuid', name: 'guide.pdf', size: 10 } };
+
+    async function open(canInsert = true) {
+      const { fixture, http } = await setup(conversation(), { canInsert });
+      http.expectOne((r) => r.url.endsWith('/kb/suggestions')).flush({ data: [] });
+      http.expectOne((r) => r.url.endsWith('/abc/kb/articles')).flush({ data: [withDoc, article(2, 'No doc')] });
+      await settle(fixture);
+      return { fixture, http };
+    }
+
+    const toggle = (fixture: ComponentFixture<KbTab>, index: number) => {
+      (el(fixture).querySelectorAll('[data-testid="article-toggle"]')[index] as HTMLElement).click();
+      fixture.detectChanges();
+    };
+    const button = (fixture: ComponentFixture<KbTab>) =>
+      el(fixture).querySelector('[data-testid="send-document"]') as HTMLButtonElement | null;
+
+    it('send document button only when article has a document', async () => {
+      const { fixture } = await open();
+      toggle(fixture, 0);
+      expect(button(fixture)).not.toBeNull();
+      toggle(fixture, 0);
+      toggle(fixture, 1);
+      expect(button(fixture)).toBeNull();
+    });
+
+    it('send document calls api once on double click', async () => {
+      const { fixture, http } = await open();
+      toggle(fixture, 0);
+      const snack = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      button(fixture)!.click();
+      button(fixture)!.click();
+      fixture.detectChanges();
+      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/abc/kb/articles/1/send-document'));
+      expect(button(fixture)!.disabled).toBe(true);
+      req.flush({ data: { id: 5 } });
+      fixture.detectChanges();
+      expect(snack).toHaveBeenCalledWith('Document sent', 'Dismiss', expect.anything());
+      expect(button(fixture)!.disabled).toBe(false);
+    });
+
+    it('shows the api error message on failure and re-enables', async () => {
+      const { fixture, http } = await open();
+      toggle(fixture, 0);
+      const snack = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      button(fixture)!.click();
+      http
+        .expectOne((r) => r.url.endsWith('/send-document'))
+        .flush({ message: 'This conversation is assigned to another agent.' }, { status: 403, statusText: 'Forbidden' });
+      fixture.detectChanges();
+      expect(snack).toHaveBeenCalledWith('This conversation is assigned to another agent.', 'Dismiss', expect.anything());
+      expect(button(fixture)!.disabled).toBe(false);
+    });
+
+    it('send disabled when canInsert is false', async () => {
+      const { fixture } = await open(false);
+      toggle(fixture, 0);
+      expect(button(fixture)!.disabled).toBe(true);
+    });
+  });
 });

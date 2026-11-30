@@ -728,6 +728,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/agent/conversations/{conversationUuid}/kb/articles/{id}/send-document:
+    post:
+      tags: [Agent]
+      summary: Send an article's document into the chat
+      description: Copies the article group's current document into the conversation as an agent message attachment (new file and attachment row, so later KB edits or deletion do not change the chat). Counts toward the article's usage. Agents may send the document of an agents-only article. 404 when the article is not visible to the conversation's inbox or has no document; 409 when the conversation is not active; 403 when it is assigned to another agent (without `conversations.assign`). Permission `kb.view`.
+      operationId: sendKbDocument
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ConversationUuid'
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '201':
+          description: The created message, with its attachment
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /api/v1/agent/inboxes:
     get:
       tags: [Agent]

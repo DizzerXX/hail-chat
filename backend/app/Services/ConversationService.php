@@ -14,6 +14,7 @@ use App\Http\Resources\ConversationResource;
 use App\Models\Agent;
 use App\Models\Contact;
 use App\Models\KbArticle;
+use App\Models\KbDocument;
 use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\Inbox;
@@ -125,6 +126,45 @@ class ConversationService
         abort_unless($conversation->status->isOpen(), 409, 'This conversation is closed.');
 
         return $this->appendMessage($conversation, SenderType::Visitor, $body ?? '', null, null, $files);
+    }
+
+    /**
+     * Send a KB document into the chat as a copy: a new file and attachment row,
+     * so later edits or deletion of the KB document leave the chat untouched.
+     * Same guards and append/broadcast path as agentAttachment().
+     */
+    public function agentKbDocument(Conversation $conversation, Agent $agent, KbDocument $document): Message
+    {
+        abort_unless(
+            $conversation->status === ConversationStatus::Active,
+            409,
+            'Messages can only be sent in active conversations.',
+        );
+
+        if ($conversation->assigned_agent_id !== $agent->id && ! $agent->user->hasPermission('conversations.assign')) {
+            abort(403, 'This conversation is assigned to another agent.');
+        }
+
+        $source = Storage::disk($document->disk);
+        abort_unless($source->exists($document->path), 404);
+
+        $disk = (string) config('attachments.disk');
+        $extension = pathinfo($document->name, PATHINFO_EXTENSION) ?: pathinfo($document->path, PATHINFO_EXTENSION);
+        $path = 'attachments/'.$conversation->uuid.'/'.Str::uuid().($extension !== '' ? '.'.strtolower($extension) : '');
+
+        $stream = $source->readStream($document->path);
+        Storage::disk($disk)->put($path, $stream);
+        if (is_resource($stream)) {
+            fclose($stream);
+        }
+
+        return $this->appendMessage($conversation, SenderType::Agent, '', $agent, null, [], true, [[
+            'disk' => $disk,
+            'path' => $path,
+            'name' => $document->name,
+            'mime_type' => $document->mime_type,
+            'size' => $document->size,
+        ]]);
     }
 
     /**
@@ -784,6 +824,7 @@ class ConversationService
         ?array $meta = null,
         array $files = [],
         bool $bumpActivity = true,
+        array $storedFiles = [],
     ): Message {
         $message = $conversation->messages()->create([
             'sender_type' => $senderType,
@@ -808,7 +849,19 @@ class ConversationService
             ]);
         }
 
-        if ($files !== []) {
+        // Files already on disk (e.g. a copied KB document): attach as given.
+        foreach ($storedFiles as $stored) {
+            $message->attachments()->create([
+                'uuid' => (string) Str::uuid(),
+                'disk' => $stored['disk'],
+                'path' => $stored['path'],
+                'name' => $stored['name'],
+                'mime_type' => $stored['mime_type'],
+                'size' => $stored['size'],
+            ]);
+        }
+
+        if ($files !== [] || $storedFiles !== []) {
             $message->load('attachments');
         }
 

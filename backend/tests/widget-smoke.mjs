@@ -837,6 +837,29 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(sent.meta.page === 'http://localhost:8010/widget-demo.html', 'meta.page is still sent untouched');
 }
 
+// ---------- scenario: non-image attachment renders as a download link ----------
+{
+  const doc = { id: 30, name: 'guide.docx', url: 'http://x/api/v1/public/attachments/u-1', is_image: false, size: 9 };
+  const agentWithDoc = { ...agentMessage, id: 20, body: '', attachments: [doc] };
+  const { panel } = makeSandbox({
+    responses: [{ status: 201, body: { data: conversation('active', [visitorMessage, agentWithDoc]) } }],
+  });
+
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+
+  const refs = { first: panel.querySelector('.tdec-first'), start: panel.querySelector('.tdec-start'), msgs: panel.querySelector('.tdec-msgs') };
+  refs.first.value = 'hello';
+  await refs.start.fire('click');
+
+  const find = (node, pred) => pred(node) ? node : (node.children || []).map((c) => find(c, pred)).find(Boolean);
+  const link = find(refs.msgs, (n) => n.tag === 'a' && n.classes?.has('tdec-att-file'));
+  check(!!link, 'non-image attachment renders as a download link');
+  check(link?.href === doc.url, 'the file link points at the attachment url');
+  check(link?.children.some((c) => c.textContent === 'guide.docx'), 'the file link shows the file name');
+  check(!find(refs.msgs, (n) => n.tag === 'img'), 'a non-image attachment renders no inline image');
+}
+
 // ---------- scenario: TDEChat.open() opens the panel programmatically ----------
 {
   const { windowNode, panel } = makeSandbox({ responses: [] });

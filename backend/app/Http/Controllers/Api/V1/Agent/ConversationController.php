@@ -298,6 +298,24 @@ class ConversationController extends Controller
         return response()->noContent();
     }
 
+    public function kbSendDocument(Request $request, Conversation $conversation, KbArticle $article): JsonResponse
+    {
+        $this->authorizeView($request, $conversation);
+
+        $article = KbArticle::query()
+            ->visibleTo($conversation->inbox, true)
+            ->with('group.currentDocument')
+            ->find($article->id);
+        $document = $article?->group?->currentDocument;
+        abort_unless($document !== null, 404);
+
+        $message = $this->conversations->agentKbDocument($conversation, $this->requireAgent($request), $document);
+
+        $article->increment('usage_count');
+
+        return MessageResource::make($message->load('agent', 'attachments'))->response()->setStatusCode(201);
+    }
+
     private function requireAgent(Request $request): Agent
     {
         $agent = $request->user()->agent;
