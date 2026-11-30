@@ -13,6 +13,7 @@ use App\Services\Kb\KbMatcher;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -126,6 +127,7 @@ class KbAudienceTest extends TestCase
 
     public function test_public_document_download_404s_for_agents_article(): void
     {
+        Storage::fake('local');
         $article = KbArticle::factory()->create();
         $group = KbArticleGroup::where('translation_group', $article->translation_group)->firstOrFail();
         $document = $group->documents()->create([
@@ -137,6 +139,10 @@ class KbAudienceTest extends TestCase
             'mime_type' => 'application/pdf',
             'size' => 10,
         ]);
+
+        Storage::disk('local')->put($document->path, 'pdf');
+
+        $this->get("/api/v1/public/kb-documents/{$document->uuid}")->assertOk();
 
         $group->update(['audience' => 'agents']);
 
