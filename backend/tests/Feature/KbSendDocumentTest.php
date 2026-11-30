@@ -220,15 +220,27 @@ class KbSendDocumentTest extends TestCase
         $me = $this->makeAgent();
         $conversation = $this->conversationFor($me);
 
-        // A real local disk whose root is an existing file: no directory can be created under it.
-        $blocker = tempnam(sys_get_temp_dir(), 'kbblock');
-        config(['filesystems.disks.broken' => ['driver' => 'local', 'root' => $blocker, 'throw' => false], 'attachments.disk' => 'broken']);
+        // A real local disk (throw=false, like the app's) whose target directory
+        // exists but is read-only, so the file write fails and put() returns false.
+        $root = sys_get_temp_dir().'/kbblock'.Str::uuid();
+        $target = "{$root}/attachments/{$conversation->uuid}";
+        mkdir($target, 0755, true);
+        chmod($target, 0555);
+        if (is_writable($target)) {
+            chmod($target, 0755);
+            rmdir($target);
+            $this->markTestSkipped('Cannot make a read-only directory (running as root?).');
+        }
+        config(['filesystems.disks.broken' => ['driver' => 'local', 'root' => $root, 'throw' => false], 'attachments.disk' => 'broken']);
         Sanctum::actingAs($me->user);
 
         try {
             $this->postJson($this->url($conversation, $article))->assertStatus(500);
         } finally {
-            @unlink($blocker);
+            @chmod($target, 0755);
+            @rmdir($target);
+            @rmdir(dirname($target));
+            @rmdir($root);
         }
 
         $this->assertSame(0, $conversation->messages()->count());
