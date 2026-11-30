@@ -10,6 +10,8 @@ import {
   AuditEntry,
   CannedResponse,
   ChatSettings,
+  KbAccessKey,
+  KbAccessKeyCreated,
   KbCategory,
   KbDocument,
   KbArticleGroup,
@@ -167,6 +169,21 @@ export class AdminApiService {
 
   kbInboxes(): Observable<{ data: KbInbox[] }> {
     return this.http.get<{ data: KbInbox[] }>(`${api}/kb/articles/inboxes`);
+  }
+
+  kbAccessKeys(): Observable<{ data: KbAccessKey[] }> {
+    return this.http.get<{ data: KbAccessKey[] }>(`${api}/kb/access-keys`);
+  }
+
+  createKbAccessKey(payload: {
+    name: string;
+    allowed_origins: string[];
+  }): Observable<{ data: KbAccessKeyCreated }> {
+    return this.http.post<{ data: KbAccessKeyCreated }>(`${api}/kb/access-keys`, payload);
+  }
+
+  revokeKbAccessKey(id: number): Observable<unknown> {
+    return this.http.delete(`${api}/kb/access-keys/${id}`);
   }
 
   kbCategories(): Observable<{ data: KbCategory[] }> {

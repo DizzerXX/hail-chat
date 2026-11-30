@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Admin\CannedResponseController as AdminCannedRes
 use App\Http\Controllers\Api\V1\Admin\ChatSettingsController;
 use App\Http\Controllers\Api\V1\Admin\ConversationController as AdminConversationController;
 use App\Http\Controllers\Api\V1\Admin\InboxController as AdminInboxController;
+use App\Http\Controllers\Api\V1\Admin\KbAccessKeyController;
 use App\Http\Controllers\Api\V1\Admin\KbArticleController;
 use App\Http\Controllers\Api\V1\Admin\KbCategoryController;
 use App\Http\Controllers\Api\V1\Admin\KbDocumentController as AdminKbDocumentController;
@@ -184,6 +185,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/kb/articles/{translationGroup}/document', [AdminKbDocumentController::class, 'store'])->whereUuid('translationGroup');
             Route::delete('/kb/articles/{translationGroup}/documents/{kbDocument}', [AdminKbDocumentController::class, 'destroy'])
                 ->whereUuid('translationGroup')->whereNumber('kbDocument');
+            Route::get('/kb/access-keys', [KbAccessKeyController::class, 'index']);
+            Route::post('/kb/access-keys', [KbAccessKeyController::class, 'store']);
+            Route::delete('/kb/access-keys/{kbAccessKey}', [KbAccessKeyController::class, 'destroy'])->whereNumber('kbAccessKey');
             Route::get('/kb/categories', [KbCategoryController::class, 'index']);
             Route::post('/kb/categories', [KbCategoryController::class, 'store']);
             Route::put('/kb/categories/{kbCategory}', [KbCategoryController::class, 'update']);

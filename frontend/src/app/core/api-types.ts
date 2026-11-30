@@ -216,6 +216,19 @@ export type KbAudience = 'customer' | 'agents';
 
 export type KbArticleStatus = 'draft' | 'in_review' | 'needs_update' | 'approved';
 
+export interface KbAccessKey {
+  id: number;
+  name: string;
+  key_prefix: string;
+  allowed_origins: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+/** Returned by create only: `key` is the plain key, shown once. */
+export type KbAccessKeyCreated = KbAccessKey & { key: string };
+
 export interface KbCategory {
   id: number;
   names: { ms?: string; en?: string };

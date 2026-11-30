@@ -103,11 +103,13 @@ paths:
       operationId: listPublicKbArticles
       parameters:
         - $ref: '#/components/parameters/InboxSlug'
+        - $ref: '#/components/parameters/KbKey'
         - name: language
           in: query
           required: false
           schema: { type: string, enum: [ms, en] }
       responses:
+        '401': { $ref: '#/components/responses/KbKeyInvalid' }
         '200':
           description: Knowledge Base article list
           content:
@@ -124,11 +126,13 @@ paths:
     get:
       tags: [Public]
       summary: Download an Knowledge Base article document
-      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `kb.document_downloaded` webhook once per client IP and document per 10 minutes, and never for HEAD requests. Rate limited to 30 requests per minute per IP.'
+      description: 'Streams the file with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Only the current (highest) version of a group with at least one approved row is served; any other uuid is 404. Fires the `kb.document_downloaded` webhook once per client IP and document per 10 minutes, and never for HEAD requests. Documents of agents-only articles are 404 unless a valid `X-KB-Key` is sent; a keyed download is internal and never fires the webhook. Rate limited to 30 requests per minute per IP.'
       operationId: downloadKbDocument
       parameters:
         - { name: documentUuid, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/KbKey'
       responses:
+        '401': { $ref: '#/components/responses/KbKeyInvalid' }
         '200':
           description: The file
           content:
@@ -1480,6 +1484,73 @@ paths:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/admin/kb/access-keys:
+    get:
+      tags: [Admin]
+      summary: List kb.js access keys
+      description: Permission `kb.manage`. Never returns the key or its hash; `key_prefix` is the first 8 characters of the key.
+      operationId: adminListKbAccessKeys
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Access keys, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/KbAccessKey' }
+    post:
+      tags: [Admin]
+      summary: Create a kb.js access key
+      description: Permission `kb.manage`. The plain key is returned in this response only; just its SHA-256 hash is stored. Origins are stored lower-cased as `scheme://host[:port]`.
+      operationId: adminCreateKbAccessKey
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, allowed_origins]
+              properties:
+                name: { type: string, maxLength: 100 }
+                allowed_origins:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, example: 'https://crm.example.com', description: 'http(s) origin with no path, query or fragment' }
+      responses:
+        '201':
+          description: Created, with the plain key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/KbAccessKey'
+                      - type: object
+                        properties:
+                          key: { type: string, description: 'Shown once. `kbk_` plus 40 characters.' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/admin/kb/access-keys/{kbAccessKey}:
+    delete:
+      tags: [Admin]
+      summary: Revoke a kb.js access key
+      description: Sets `revoked_at`. Requests using the key are 401 from then on.
+      operationId: adminRevokeKbAccessKey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: kbAccessKey, in: path, required: true, schema: { type: integer } }
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/admin/kb/categories:
     get:
       tags: [Admin]
@@ -1814,6 +1885,12 @@ components:
         client-side after 30 minutes of inactivity.)
 
   parameters:
+    KbKey:
+      name: X-KB-Key
+      in: header
+      required: false
+      description: 'kb.js access key (`kbk_...`). With a valid key and an `Origin` header in the key''s allowed origins, agents-only content is included. Any invalid, revoked or wrong-origin key, or a key sent without `Origin`, is 401; there is no silent fallback to customer content.'
+      schema: { type: string }
     InboxSlug:
       name: inboxSlug
       in: path
@@ -1977,6 +2054,11 @@ components:
               is_active: { type: boolean }
 
   responses:
+    KbKeyInvalid:
+      description: 'The `X-KB-Key` header was sent but is unknown, revoked, or used from an origin that is not allowed (or without an `Origin` header)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     NotFound:
       description: Resource not found (or inactive inbox)
       content:
@@ -2167,6 +2249,17 @@ components:
           type: string
           enum: [draft, in_review, needs_update, approved]
           description: 'Defaults to draft for a new language row; an existing row keeps its status when omitted.'
+
+    KbAccessKey:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        key_prefix: { type: string }
+        allowed_origins: { type: array, items: { type: string } }
+        last_used_at: { type: [string, 'null'], format: date-time, description: 'Updated at most once a minute' }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
 
     KbCategory:
       type: object

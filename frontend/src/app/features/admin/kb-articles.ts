@@ -14,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { KbCategory, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience } from '../../core/api-types';
 import { AdminApiService } from './admin-api.service';
 import { ConfirmService } from '../../core/confirm.service';
+import { KbAccessKeysDialog } from './kb-access-keys-dialog';
 import { KbCategoriesDialog } from './kb-categories-dialog';
 import { KbArticleDialog } from './kb-article-dialog';
 import { KB_STATUSES, kbStatusLabel } from './kb-status';
@@ -77,6 +78,7 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
           </mat-select>
         </mat-form-field>
         <button matButton (click)="manageCategories()">Manage categories</button>
+        <button matButton data-testid="access-keys" (click)="manageAccessKeys()">Access keys</button>
         <button matButton="filled" (click)="edit()">
           <mat-icon>add</mat-icon>
           New article
@@ -183,6 +185,10 @@ export class KbArticles implements OnInit {
 
   protected categoryName(category: { names: { ms?: string; en?: string } }): string {
     return category.names.en || category.names.ms || '';
+  }
+
+  protected manageAccessKeys(): void {
+    this.dialog.open(KbAccessKeysDialog, { width: '760px' });
   }
 
   protected manageCategories(): void {

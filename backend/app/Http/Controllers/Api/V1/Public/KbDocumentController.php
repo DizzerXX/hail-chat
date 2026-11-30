@@ -7,6 +7,7 @@ use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
 use App\Models\KbArticle;
 use App\Models\KbDocument;
+use App\Services\Kb\KbAccessKeyResolver;
 use App\Services\Webhooks\WebhookDispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -19,13 +20,14 @@ class KbDocumentController extends Controller
      * Download the current document of an approved KB article. Older versions and
      * documents of groups with no approved row are 404 like any unknown uuid.
      */
-    public function show(Request $request, KbDocument $kbDocument, WebhookDispatcher $webhooks): StreamedResponse
+    public function show(Request $request, KbDocument $kbDocument, WebhookDispatcher $webhooks, KbAccessKeyResolver $keys): StreamedResponse
     {
         $group = $kbDocument->group()->with('inbox')->firstOrFail();
+        $keyed = $keys->resolve($request) !== null;
 
         abort_unless(
             $group->currentDocument()->value('id') === $kbDocument->id
-                && $group->audience === KbAudience::Customer->value
+                && ($keyed || $group->audience === KbAudience::Customer->value)
                 && KbArticle::approved()->where('translation_group', $group->translation_group)->exists(),
             404,
         );
@@ -35,9 +37,11 @@ class KbDocumentController extends Controller
         abort_unless($disk->exists($kbDocument->path), 404);
 
         // The file is served every time; the webhook fires once per IP and
-        // document per 10 minutes, and never for HEAD probes.
+        // document per 10 minutes, and never for HEAD probes or keyed
+        // (internal CRM) downloads.
         if (
-            ! $request->isMethod('HEAD')
+            ! $keyed
+            && ! $request->isMethod('HEAD')
             && Cache::add('kbdl:'.sha1((string) $request->ip()).":{$kbDocument->uuid}", 1, 600)
         ) {
             $webhooks->dispatch(WebhookEvent::KbDocumentDownloaded, [
