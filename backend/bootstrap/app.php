@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,16 +23,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'seat.valid' => \App\Http\Middleware\EnsureAgentSeat::class,
         ]);
 
-        // TRUSTED_PROXIES: empty = trust none (client IP is REMOTE_ADDR), '*' = trust
-        // all, otherwise a comma-separated list of IPs/CIDRs. Read with env() here
-        // because this runs before config is cached; behind a proxy that makes the
-        // rate limiters key on the real client IP via X-Forwarded-For.
-        $trusted = trim((string) env('TRUSTED_PROXIES', ''));
-        if ($trusted !== '') {
-            $middleware->trustProxies(at: $trusted === '*'
-                ? '*'
-                : array_values(array_filter(array_map('trim', explode(',', $trusted)), fn ($ip) => $ip !== '')));
-        }
+        // Proxies come from config/trustedproxy.php (TRUSTED_PROXIES). Only the
+        // client-IP, scheme and port headers are believed; Host and Prefix are not,
+        // so a passed-through X-Forwarded-Host cannot rewrite url()/route().
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR
+            | Request::HEADER_X_FORWARDED_PROTO
+            | Request::HEADER_X_FORWARDED_PORT);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Upstream MiCC failures surface as 502 without leaking internals;

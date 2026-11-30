@@ -973,8 +973,10 @@ bucket. Set `TRUSTED_PROXIES` in `backend/.env` to the proxy's address so Larave
 - `*`: trust every caller. Only safe when PHP-FPM is reachable solely through your proxy.
 - otherwise a comma-separated list of IPs or CIDRs, e.g. `127.0.0.1,10.0.0.0/8`.
 
-`bootstrap/app.php` reads this with `env()` at boot, before config is cached, so it works with
-`php artisan config:cache`, but it is not a `config()` value. Restart php-fpm after changing it.
+It feeds `config/trustedproxy.php`, which Laravel's trusted-proxy middleware reads on every
+request, so it works with `php artisan config:cache` (re-run it after changing `.env`, then
+restart php-fpm). Only `X-Forwarded-For`, `-Proto` and `-Port` are trusted; `X-Forwarded-Host`
+and `-Prefix` are ignored so a header passed through the proxy cannot rewrite generated URLs.
 
 ### Post-deploy checklist
 
