@@ -14,17 +14,17 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
 import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
-import { FaqCategory, FaqDocument, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
-import { AdminApiService, FaqGroupPayload } from './admin-api.service';
-import { FaqPreview } from './faq-preview';
-import { FAQ_STATUSES } from './faq-status';
+import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus } from '../../core/api-types';
+import { AdminApiService, KbArticleGroupPayload } from './admin-api.service';
+import { KbPreview } from './kb-preview';
+import { KB_STATUSES } from './kb-status';
 
 interface TranslationForm {
   enabled: boolean;
   question: string;
   answer: string;
   keywords: string[];
-  status: FaqStatus;
+  status: KbArticleStatus;
 }
 
 const LANGUAGES = [
@@ -33,10 +33,10 @@ const LANGUAGES = [
 ];
 
 @Component({
-  selector: 'app-faq-dialog',
+  selector: 'app-kb-article-dialog',
   imports: [
     DatePipe,
-    FaqPreview,
+    KbPreview,
     FormsModule,
     MatButtonModule,
     MatChipsModule,
@@ -49,7 +49,7 @@ const LANGUAGES = [
     MatTabsModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ group ? 'Edit FAQ' : 'New FAQ' }}</h2>
+    <h2 mat-dialog-title>{{ group ? 'Edit article' : 'New article' }}</h2>
     <mat-dialog-content>
       <div class="dialog-form group-fields">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -154,7 +154,7 @@ const LANGUAGES = [
                   </mat-select>
                 </mat-form-field>
 
-                <app-faq-preview
+                <app-kb-preview
                   [question]="forms[language.code].question"
                   [answer]="forms[language.code].answer"
                 />
@@ -205,7 +205,7 @@ const LANGUAGES = [
             </ul>
           }
         } @else {
-          <p class="hint" data-testid="document-hint">Save the FAQ first, then you can attach a document.</p>
+          <p class="hint" data-testid="document-hint">Save the article first, then you can attach a document.</p>
         }
       </section>
     </mat-dialog-content>
@@ -269,18 +269,18 @@ const LANGUAGES = [
     }
   `,
 })
-export class FaqDialog implements OnInit {
+export class KbArticleDialog implements OnInit {
   private readonly api = inject(AdminApiService);
-  private readonly ref = inject(MatDialogRef<FaqDialog, boolean>);
+  private readonly ref = inject(MatDialogRef<KbArticleDialog, boolean>);
   private readonly snackBar = inject(MatSnackBar);
   private readonly confirm = inject(ConfirmService);
   private readonly appConfig = inject(AppConfigService);
-  protected readonly group = inject<FaqGroup | null>(MAT_DIALOG_DATA);
+  protected readonly group = inject<KbArticleGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
-  protected readonly statuses = FAQ_STATUSES;
-  protected readonly categories = signal<FaqCategory[]>([]);
-  protected readonly inboxes = signal<FaqInbox[]>([]);
+  protected readonly statuses = KB_STATUSES;
+  protected readonly categories = signal<KbCategory[]>([]);
+  protected readonly inboxes = signal<KbInbox[]>([]);
   protected readonly inboxesUnavailable = signal(false);
   private readonly categoriesFailed = signal(false);
 
@@ -313,7 +313,7 @@ export class FaqDialog implements OnInit {
   };
 
   protected readonly busy = signal(false);
-  protected readonly documents = signal<FaqDocument[]>([]);
+  protected readonly documents = signal<KbDocument[]>([]);
   protected readonly uploading = signal(false);
   protected readonly translating = signal(false);
   // What the server holds, so the translate button follows saved state, not unsaved edits.
@@ -381,7 +381,7 @@ export class FaqDialog implements OnInit {
     this.translating.set(true);
     try {
       const { data } = await firstValueFrom(
-        this.api.translateFaqGroup(this.group.translation_group, source, language),
+        this.api.translateKbArticleGroup(this.group.translation_group, source, language),
       );
       const translation = data.translations[language];
 
@@ -419,7 +419,7 @@ export class FaqDialog implements OnInit {
     }
     try {
       this.documents.set(
-        (await firstValueFrom(this.api.faqDocuments(this.group.translation_group))).data,
+        (await firstValueFrom(this.api.kbDocuments(this.group.translation_group))).data,
       );
     } catch {
       this.snackBar.open('Could not load documents.', 'Dismiss', { duration: 5000 });
@@ -441,7 +441,7 @@ export class FaqDialog implements OnInit {
 
     this.uploading.set(true);
     try {
-      await firstValueFrom(this.api.uploadFaqDocument(this.group.translation_group, file));
+      await firstValueFrom(this.api.uploadKbDocument(this.group.translation_group, file));
       await this.loadDocuments();
     } catch (error) {
       const body = (error as { error?: { message?: string; errors?: { file?: string[] } } }).error;
@@ -453,7 +453,7 @@ export class FaqDialog implements OnInit {
     }
   }
 
-  protected async removeDocument(doc: FaqDocument): Promise<void> {
+  protected async removeDocument(doc: KbDocument): Promise<void> {
     if (!this.group) {
       return;
     }
@@ -465,7 +465,7 @@ export class FaqDialog implements OnInit {
       return;
     }
     try {
-      await firstValueFrom(this.api.deleteFaqDocument(this.group.translation_group, doc.id));
+      await firstValueFrom(this.api.deleteKbDocument(this.group.translation_group, doc.id));
       await this.loadDocuments();
     } catch {
       this.snackBar.open('Could not delete the document.', 'Dismiss', { duration: 5000 });
@@ -474,7 +474,7 @@ export class FaqDialog implements OnInit {
 
   private async loadCategories(): Promise<void> {
     try {
-      this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
+      this.categories.set((await firstValueFrom(this.api.kbCategories())).data);
     } catch {
       this.categoriesFailed.set(true);
       this.snackBar.open('Could not load categories.', 'Dismiss', { duration: 5000 });
@@ -483,7 +483,7 @@ export class FaqDialog implements OnInit {
 
   private async loadInboxes(): Promise<void> {
     try {
-      this.inboxes.set((await firstValueFrom(this.api.faqInboxes())).data);
+      this.inboxes.set((await firstValueFrom(this.api.kbInboxes())).data);
     } catch {
       // Request failed: degrade to "All inboxes" + current value.
       this.inboxesUnavailable.set(true);
@@ -523,7 +523,7 @@ export class FaqDialog implements OnInit {
   protected async save(): Promise<void> {
     this.busy.set(true);
 
-    const payload: FaqGroupPayload = {
+    const payload: KbArticleGroupPayload = {
       category_id: this.categoryId,
       inbox_id: this.inboxId,
       reviewer_notes: this.reviewerNotes.trim() || null,
@@ -552,7 +552,7 @@ export class FaqDialog implements OnInit {
     }
 
     try {
-      await firstValueFrom(this.api.saveFaqGroup(payload, this.group?.translation_group));
+      await firstValueFrom(this.api.saveKbArticleGroup(payload, this.group?.translation_group));
       this.ref.close(true);
     } catch (error) {
       const message =

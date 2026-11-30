@@ -5,17 +5,17 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { ConfirmService } from '../../core/confirm.service';
-import { FaqCategoriesDialog } from './faq-categories-dialog';
+import { KbCategoriesDialog } from './kb-categories-dialog';
 
 interface Internals {
   rows: () => { id: number | null }[];
   remove: (row: { id: number | null }, index: number) => Promise<void>;
 }
 
-describe('FaqCategoriesDialog', () => {
+describe('KbCategoriesDialog', () => {
   it('shows an error and keeps the row when delete fails', async () => {
     await TestBed.configureTestingModule({
-      imports: [FaqCategoriesDialog],
+      imports: [KbCategoriesDialog],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -27,11 +27,11 @@ describe('FaqCategoriesDialog', () => {
     const confirm = TestBed.inject(ConfirmService);
     confirm.ask = async () => true;
 
-    const fixture = TestBed.createComponent(FaqCategoriesDialog);
+    const fixture = TestBed.createComponent(KbCategoriesDialog);
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
     http
-      .expectOne((r) => r.url.endsWith('/faq-categories'))
+      .expectOne((r) => r.url.endsWith('/kb/categories'))
       .flush({ data: [{ id: 3, names: { ms: 'Akaun' }, position: 0 }] });
     await TestBed.inject(ApplicationRef).whenStable();
 
@@ -41,7 +41,7 @@ describe('FaqCategoriesDialog', () => {
     const removing = dialog.remove(dialog.rows()[0], 0);
     await Promise.resolve();
     http
-      .expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/faq-categories/3'))
+      .expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/kb/categories/3'))
       .flush({ message: 'Category in use.' }, { status: 409, statusText: 'Conflict' });
     await removing;
 

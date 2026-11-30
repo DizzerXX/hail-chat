@@ -3,7 +3,7 @@
 Standalone-first livechat and chatbot platform for Telediant, with optional Mitel MiCC
 integration via the Open Media REST API (v2.0, `/miccsdk` base path).
 
-TDEChat works fully standalone: visitors chat through an embeddable widget, an FAQ chatbot
+TDEChat works fully standalone: visitors chat through an embeddable widget, a Knowledge Base chatbot
 answers in Bahasa Malaysia (English fallback), and unanswered conversations are routed to
 human agents. When deployed alongside Mitel MiCC, the same conversations can be pushed into
 MiCC as Open Media work items so agents receive them through ACD routing — the core engine
@@ -27,9 +27,9 @@ in Phase 4), [docker-compose.yml](docker-compose.yml) (Postgres + Redis for loca
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Domain schema, models, factories, Sanctum auth, custom RBAC | ✅ Done |
-| 2 | Standalone chat engine: work-item providers, Reverb events, agent inbox API, FAQ chatbot, webhook dispatcher | ✅ Done |
+| 2 | Standalone chat engine: work-item providers, Reverb events, agent inbox API, Knowledge Base chatbot, webhook dispatcher | ✅ Done |
 | 3 | Mitel MiCC Open Media adapter (create/complete/reroute work items, state polling, queue directory) | ✅ Done |
-| 4 | Angular agent + admin dashboards, FAQ CMS, analytics | ✅ Done |
+| 4 | Angular agent + admin dashboards, Knowledge Base, analytics | ✅ Done |
 
 ## Installation
 
@@ -57,7 +57,7 @@ php artisan key:generate
 # 3. Database — migrations + roles/permissions + admin user
 php artisan migrate --seed
 
-# 4. (optional) Demo data: 'website' inbox, General team, agent@tdechat.test, BM/EN FAQs
+# 4. (optional) Demo data: 'website' inbox, General team, agent@tdechat.test, BM/EN Knowledge Base articles
 php artisan db:seed --class=DevSeeder
 
 # 5. Run — three processes
@@ -95,8 +95,8 @@ wipes your development data.
 | `messages` | Chat messages. `sender_type`: `visitor`, `agent`, `bot`, `system` |
 | `agents`, `teams`, `agent_team` | Agent operational profile (availability, capacity) on top of `users`; team membership |
 | `routing_rules` | Per-inbox prioritised rules (`conditions` jsonb) targeting exactly one team **or** agent (DB CHECK enforced) |
-| `faqs` | Chatbot knowledge base. One row per language (`ms`/`en`), translations linked by `translation_group` |
-| `faq_queries` | Log of every chatbot lookup (hit or miss) — feeds FAQ hit-rate analytics and `faq.missed` webhooks |
+| `kb_articles` | Chatbot knowledge base. One row per language (`ms`/`en`), translations linked by `translation_group` |
+| `kb_queries` | Log of every chatbot lookup (hit or miss) — feeds Knowledge Base hit-rate analytics and `kb.missed` webhooks |
 | `webhooks`, `webhook_deliveries` | Outbound event subscriptions and a per-dispatch delivery log with retry state |
 | `roles`, `permissions`, `permission_role` | Custom RBAC (no external package) |
 
@@ -126,12 +126,12 @@ Authorisation is a lightweight custom RBAC: each user has one role, roles hold p
 routes are guarded by the `permission:` middleware alias:
 
 ```php
-Route::post('/faqs', ...)->middleware(['auth:sanctum', 'permission:faqs.manage']);
+Route::post('/kb/articles', ...)->middleware(['auth:sanctum', 'permission:kb.manage']);
 ```
 
 Seeded roles: **admin** (all permissions), **supervisor** (team management, all conversations,
-analytics), **agent** (own conversations, accept/close/send, FAQ browsing). The 14 permissions
-use dot notation (`conversations.view_own`, `faqs.manage`, …) and are defined in
+analytics), **agent** (own conversations, accept/close/send, Knowledge Base browsing). The 14 permissions
+use dot notation (`conversations.view_own`, `kb.manage`, …) and are defined in
 [RolePermissionSeeder](backend/database/seeders/RolePermissionSeeder.php).
 
 ## Integration
@@ -198,7 +198,7 @@ chooses; a started selection must be finished to a leaf. The answer is stored wi
 `path` (`[{key,label}]` per level) so each level is addressable — e.g. for a CMS/CRM URL below.
 
 **FAQ deflection** (**Admin → Chat settings → FAQ deflection**). The widget *opens* on a
-**"Quick answers"** screen — an accordion of the inbox's FAQs (from `/public/inboxes/{slug}/faqs`)
+**"Quick answers"** screen — an accordion of the inbox's FAQs (from `/public/inboxes/{slug}/kb-articles`)
 — so visitors can self-serve before any personal data is collected or a conversation is created.
 **Bahasa Malaysia / English tabs** switch the questions and answers between languages — along with
 the screen's title, prompt, and button (all bilingual and admin-editable). Lists are lazy-loaded
@@ -206,16 +206,16 @@ and cached, and picking a tab also preselects that language in the pre-chat form
 live agent"** button below the list leads to the pre-chat form, and submitting that starts the
 chat. The screen is skipped automatically (opening straight to the pre-chat form) when deflection
 is off or the inbox has no FAQs for the default language. The toggle, heading, prompt, and button
-label are admin-editable (surfaced via `/public/app-config`); FAQs themselves are managed under
-**Admin → FAQs**. An optional **"skip the bot"** toggle (off by default) makes the button escalate
-straight to the human queue instead of entering the FAQ bot — the FAQ screen already served the
+label are admin-editable (surfaced via `/public/app-config`); Knowledge Base articles are managed under
+**Admin → Knowledge Base**. An optional **"skip the bot"** toggle (off by default) makes the button escalate
+straight to the human queue instead of entering the Knowledge Base bot — the FAQ screen already served the
 self-service role.
 
 ### Embedding the knowledge base
 
 [backend/public/kb.js](backend/public/kb.js) is a read-only help centre for **any other website**:
 browse, search, filter by category, switch BM/EN and download documents. It lists the inbox's
-approved FAQs (`GET /api/v1/public/inboxes/{slug}/faqs`) and needs no other setup. Standalone,
+approved FAQs (`GET /api/v1/public/inboxes/{slug}/kb-articles`) and needs no other setup. Standalone,
 no build step; everything renders in a shadow root, so the host page's CSS cannot restyle it.
 
 ```html
@@ -247,8 +247,8 @@ fires); use `data-position="left"` to put it on the other side instead. A demo s
 Document notes:
 
 - Document links are capability URLs: anyone with the link can download the current version of an approved article.
-- Public downloads are rate limited (30 per minute per IP). `faq.document_downloaded` fires once per IP and document per 10 minutes and never for HEAD requests; agents previewing documents from the KBase tab count as downloads.
-- Machine translation of FAQ versions runs synchronously, so a slow translation server may hit request timeouts.
+- Public downloads are rate limited (30 per minute per IP). `kb.document_downloaded` fires once per IP and document per 10 minutes and never for HEAD requests; agents previewing documents from the KBase tab count as downloads.
+- Machine translation of Knowledge Base article versions runs synchronously, so a slow translation server may hit request timeouts.
 
 Prefer driving the API directly? It needs no authentication — the conversation UUID returned
 on start is the capability that authorizes all later calls for that conversation:
@@ -284,7 +284,7 @@ Register webhook endpoints (per inbox or global) subscribed to any of:
 | `conversation.started` | A visitor starts a conversation |
 | `conversation.escalated` | The bot hands a conversation to human agents |
 | `conversation.closed` | A conversation is closed |
-| `faq.missed` | The chatbot found no answer for a visitor query |
+| `kb.missed` | The chatbot found no answer for a visitor query |
 
 Deliveries are queued `POST` requests carrying `{event, timestamp, data}` JSON with headers
 `X-TDEChat-Event`, `X-TDEChat-Delivery` (delivery id) and `X-TDEChat-Signature`. Non-2xx
@@ -391,14 +391,14 @@ needed), `ng build --configuration production`.
 - **Agent** (`/agent`) — a Slack-style three-pane workspace: icon rail (with availability
   switcher on the avatar menu), a searchable sidebar with Queue/Mine/All conversation
   groups updating in realtime, the chat thread with bubble-style messages (agent messages
-  right-aligned in blue), and a details panel with visitor info and a CMS shortcut. FAQ
+  right-aligned in blue), and a details panel with visitor info and a CMS shortcut. Knowledge Base
   quick replies, accept/close/reroute as before. The sidebar **search** is server-side: a
   term of 2+ chars matches the visitor's name/email/phone **or any message body**
   (transcript), across the widest scope the account may see (`GET /agent/conversations?q=`).
 - **Admin** (`/admin`) — inbox management (incl. MiCC queue mapping), teams, users & agent
-  profiles, the FAQ CMS with a BM/EN language toggle, webhook configuration with a
+  profiles, the Knowledge Base with a BM/EN language toggle, webhook configuration with a
   delivery log, per-inbox routing rules, and analytics (conversations/day, average handle
-  time, FAQ hit rate, top missed queries, **abandonment rate**, and a **per-agent** table of
+  time, Knowledge Base hit rate, top missed queries, **abandonment rate**, and a **per-agent** table of
   handled volume + average resolution time).
 
 Dashboard timestamps render in **Malaysia time (MYT, UTC+8)** regardless of the viewer's
@@ -508,7 +508,7 @@ When set:
 The URL is only exposed on authenticated agent responses, never on the public widget API.
 
 The management REST API behind the admin screens lives under `/api/v1/admin/*`, gated by
-the per-area RBAC permissions (`inboxes.manage`, `faqs.manage`, …) and fully specified in
+the per-area RBAC permissions (`inboxes.manage`, `kb.manage`, …) and fully specified in
 the OpenAPI document below.
 
 ## Attachments

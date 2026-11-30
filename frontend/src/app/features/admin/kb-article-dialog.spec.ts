@@ -8,10 +8,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
-import { FaqGroup } from '../../core/api-types';
-import { FaqDialog } from './faq-dialog';
+import { KbArticleGroup } from '../../core/api-types';
+import { KbArticleDialog } from './kb-article-dialog';
 
-interface FaqDialogInternals {
+interface KbArticleDialogInternals {
   forms: Record<
     'ms' | 'en',
     { enabled: boolean; question: string; answer: string; keywords: string[]; status: string }
@@ -34,7 +34,7 @@ interface FaqDialogInternals {
   translateFrom: (language: 'ms' | 'en') => Promise<void>;
 }
 
-const group: FaqGroup = {
+const group: KbArticleGroup = {
   translation_group: 'g-1',
   category: null,
   slug: 'reset-password',
@@ -55,10 +55,10 @@ const group: FaqGroup = {
   updated_at: '2026-07-09T00:00:00Z',
 };
 
-async function makeDialog(data: FaqGroup | null): Promise<FaqDialogInternals> {
+async function makeDialog(data: KbArticleGroup | null): Promise<KbArticleDialogInternals> {
   TestBed.resetTestingModule();
   await TestBed.configureTestingModule({
-    imports: [FaqDialog],
+    imports: [KbArticleDialog],
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -68,13 +68,13 @@ async function makeDialog(data: FaqGroup | null): Promise<FaqDialogInternals> {
     ],
   }).compileComponents();
 
-  const fixture = TestBed.createComponent(FaqDialog);
+  const fixture = TestBed.createComponent(KbArticleDialog);
   await fixture.whenStable();
 
-  return fixture.componentInstance as unknown as FaqDialogInternals;
+  return fixture.componentInstance as unknown as KbArticleDialogInternals;
 }
 
-describe('FaqDialog', () => {
+describe('KbArticleDialog', () => {
   it('prefills forms from an existing group and marks missing languages disabled', async () => {
     const dialog = await makeDialog(group);
 
@@ -87,7 +87,7 @@ describe('FaqDialog', () => {
   it('requires question and answer for every enabled language', async () => {
     const dialog = await makeDialog(null);
 
-    // New FAQ defaults to BM enabled but empty.
+    // New KB article defaults to BM enabled but empty.
     expect(dialog.forms.ms.enabled).toBe(true);
     expect(dialog.valid()).toBe(false);
 
@@ -124,7 +124,7 @@ describe('FaqDialog', () => {
     dialog.reviewerNotes = 'check wording';
 
     const saving = dialog.save();
-    const req = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/faqs/g-1'));
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/kb/articles/g-1'));
     expect(req.request.body.translations.en.status).toBe('in_review');
     expect(req.request.body.translations.ms.status).toBe('approved');
     expect(req.request.body.category_id).toBe(4);
@@ -137,15 +137,15 @@ describe('FaqDialog', () => {
   });
 
   it('survives a 403 on inboxes: loads categories, keeps the inbox id, saves it unchanged', async () => {
-    const withInbox: FaqGroup = { ...group, inbox_id: 7 };
+    const withInbox: KbArticleGroup = { ...group, inbox_id: 7 };
     const dialog = await makeDialog(withInbox);
     const http = TestBed.inject(HttpTestingController);
 
     http
-      .expectOne((r) => r.url.endsWith('/faqs/inboxes'))
+      .expectOne((r) => r.url.endsWith('/kb/articles/inboxes'))
       .flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     http
-      .expectOne((r) => r.url.endsWith('/faq-categories'))
+      .expectOne((r) => r.url.endsWith('/kb/categories'))
       .flush({ data: [{ id: 1, names: { ms: 'Akaun' }, position: 0 }] });
     await TestBed.inject(ApplicationRef).whenStable();
 
@@ -160,14 +160,14 @@ describe('FaqDialog', () => {
     await saving;
   });
 
-  it('loads inbox choices from the FAQ inbox endpoint', async () => {
+  it('loads inbox choices from the KB article inbox endpoint', async () => {
     const dialog = await makeDialog(null);
     const http = TestBed.inject(HttpTestingController);
 
     http
-      .expectOne((r) => r.url.endsWith('/faqs/inboxes'))
+      .expectOne((r) => r.url.endsWith('/kb/articles/inboxes'))
       .flush({ data: [{ id: 3, name: 'Support', slug: 'support' }] });
-    http.expectOne((r) => r.url.endsWith('/faq-categories')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/kb/categories')).flush({ data: [] });
     await TestBed.inject(ApplicationRef).whenStable();
 
     expect(dialog.inboxesUnavailable()).toBe(false);
@@ -185,10 +185,10 @@ describe('FaqDialog', () => {
       created_at: '2026-11-26T00:00:00Z',
     });
 
-    async function open(data: FaqGroup | null) {
+    async function open(data: KbArticleGroup | null) {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [FaqDialog],
+        imports: [KbArticleDialog],
         providers: [
           provideHttpClient(),
           provideHttpClientTesting(),
@@ -197,16 +197,16 @@ describe('FaqDialog', () => {
           { provide: MAT_DIALOG_DATA, useValue: data },
         ],
       }).compileComponents();
-      const fixture = TestBed.createComponent(FaqDialog);
+      const fixture = TestBed.createComponent(KbArticleDialog);
       fixture.detectChanges();
       return {
         fixture,
         http: TestBed.inject(HttpTestingController),
-        dialog: fixture.componentInstance as unknown as FaqDialogInternals,
+        dialog: fixture.componentInstance as unknown as KbArticleDialogInternals,
       };
     }
 
-    it('tells a new, unsaved FAQ to save first and requests no documents', async () => {
+    it('tells a new, unsaved KB article to save first and requests no documents', async () => {
       const { fixture, http } = await open(null);
       await fixture.whenStable();
 
@@ -215,9 +215,9 @@ describe('FaqDialog', () => {
       http.expectNone((r) => r.url.includes('/documents'));
     });
 
-    it('lists versions newest first for an existing FAQ', async () => {
+    it('lists versions newest first for an existing KB article', async () => {
       const { fixture, http } = await open(group);
-      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/faqs/g-1/documents')).flush({ data: [doc(2, 2), doc(1, 1)] });
+      http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles/g-1/documents')).flush({ data: [doc(2, 2), doc(1, 1)] });
       await fixture.whenStable();
       fixture.detectChanges();
 
@@ -236,7 +236,7 @@ describe('FaqDialog', () => {
       const file = new File(['%PDF'], 'guide.pdf', { type: 'application/pdf' });
       const input = { files: [file], value: 'x' } as unknown as HTMLInputElement;
       const uploading = dialog.upload(input);
-      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/faqs/g-1/document'));
+      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles/g-1/document'));
       expect(req.request.body instanceof FormData).toBe(true);
       expect((req.request.body as FormData).get('file')).toBeInstanceOf(File);
       req.flush({ data: doc(1, 1) });
@@ -279,7 +279,7 @@ describe('FaqDialog', () => {
       confirm.ask = async () => true;
       const removing = dialog.removeDocument(dialog.documents()[0]);
       await Promise.resolve();
-      http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/faqs/g-1/documents/2')).flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/kb/articles/g-1/documents/2')).flush(null, { status: 204, statusText: 'No Content' });
       await Promise.resolve();
       await Promise.resolve();
       http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/documents')).flush({ data: [doc(1, 1)] });
@@ -308,7 +308,7 @@ describe('FaqDialog', () => {
       expect(dialog.canTranslate('ms')).toBe(false);
     });
 
-    it('is not offered on a new, unsaved FAQ', async () => {
+    it('is not offered on a new, unsaved KB article', async () => {
       const dialog = await makeDialog(null);
       enable(true);
 
@@ -322,7 +322,7 @@ describe('FaqDialog', () => {
       enable(true);
 
       const translating = dialog.translateFrom('en');
-      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/faqs/g-1/translate'));
+      const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles/g-1/translate'));
       expect(req.request.body).toEqual({ source: 'ms', target: 'en' });
       req.flush({
         data: {

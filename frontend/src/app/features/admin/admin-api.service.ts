@@ -10,12 +10,12 @@ import {
   AuditEntry,
   CannedResponse,
   ChatSettings,
-  FaqCategory,
-  FaqDocument,
-  FaqGroup,
-  FaqInbox,
-  FaqStatus,
-  FaqTranslation,
+  KbCategory,
+  KbDocument,
+  KbArticleGroup,
+  KbInbox,
+  KbArticleStatus,
+  KbTranslation,
   LicenseInfo,
   MitelQueue,
   Paginated,
@@ -38,25 +38,25 @@ export type CannedResponsePayload = Pick<
 
 const api = `${environment.apiUrl}/api/v1/admin`;
 
-export interface FaqGroupPayload {
+export interface KbArticleGroupPayload {
   category_id?: number | null;
   slug?: string | null;
   inbox_id?: number | null;
   reviewer_notes?: string | null;
   translations: {
-    ms?: Omit<FaqTranslation, 'id' | 'usage_count'> | null;
-    en?: Omit<FaqTranslation, 'id' | 'usage_count'> | null;
+    ms?: Omit<KbTranslation, 'id' | 'usage_count'> | null;
+    en?: Omit<KbTranslation, 'id' | 'usage_count'> | null;
   };
 }
 
-export interface FaqGroupFilters {
+export interface KbArticleGroupFilters {
   search?: string;
-  status?: FaqStatus;
+  status?: KbArticleStatus;
   category_id?: number;
   inbox_id?: number;
 }
 
-export type FaqCategoryPayload = Pick<FaqCategory, 'names' | 'position'>;
+export type KbCategoryPayload = Pick<KbCategory, 'names' | 'position'>;
 
 export interface UserPayload {
   name: string;
@@ -133,7 +133,7 @@ export class AdminApiService {
     return this.http.get<{ data: AgentDirectoryEntry[] }>(`${api}/agents`);
   }
 
-  // FAQ groups
+  // Knowledge Base articles
   cannedResponses(): Observable<{ data: CannedResponse[] }> {
     return this.http.get<{ data: CannedResponse[] }>(`${api}/canned-responses`);
   }
@@ -151,7 +151,7 @@ export class AdminApiService {
     return this.http.delete(`${api}/canned-responses/${id}`);
   }
 
-  faqGroups(filters: FaqGroupFilters = {}): Observable<{ data: FaqGroup[] }> {
+  kbArticleGroups(filters: KbArticleGroupFilters = {}): Observable<{ data: KbArticleGroup[] }> {
     const params: Record<string, string> = {};
     for (const [key, value] of Object.entries(filters)) {
       if (value !== undefined && value !== '') {
@@ -159,64 +159,64 @@ export class AdminApiService {
       }
     }
 
-    return this.http.get<{ data: FaqGroup[] }>(`${api}/faqs`, { params });
+    return this.http.get<{ data: KbArticleGroup[] }>(`${api}/kb/articles`, { params });
   }
 
-  faqInboxes(): Observable<{ data: FaqInbox[] }> {
-    return this.http.get<{ data: FaqInbox[] }>(`${api}/faqs/inboxes`);
+  kbInboxes(): Observable<{ data: KbInbox[] }> {
+    return this.http.get<{ data: KbInbox[] }>(`${api}/kb/articles/inboxes`);
   }
 
-  faqCategories(): Observable<{ data: FaqCategory[] }> {
-    return this.http.get<{ data: FaqCategory[] }>(`${api}/faq-categories`);
+  kbCategories(): Observable<{ data: KbCategory[] }> {
+    return this.http.get<{ data: KbCategory[] }>(`${api}/kb/categories`);
   }
 
-  saveFaqCategory(payload: FaqCategoryPayload, id?: number): Observable<{ data: FaqCategory }> {
+  saveKbCategory(payload: KbCategoryPayload, id?: number): Observable<{ data: KbCategory }> {
     return id === undefined
-      ? this.http.post<{ data: FaqCategory }>(`${api}/faq-categories`, payload)
-      : this.http.put<{ data: FaqCategory }>(`${api}/faq-categories/${id}`, payload);
+      ? this.http.post<{ data: KbCategory }>(`${api}/kb/categories`, payload)
+      : this.http.put<{ data: KbCategory }>(`${api}/kb/categories/${id}`, payload);
   }
 
-  deleteFaqCategory(id: number): Observable<unknown> {
-    return this.http.delete(`${api}/faq-categories/${id}`);
+  deleteKbCategory(id: number): Observable<unknown> {
+    return this.http.delete(`${api}/kb/categories/${id}`);
   }
 
-  saveFaqGroup(
-    payload: FaqGroupPayload,
+  saveKbArticleGroup(
+    payload: KbArticleGroupPayload,
     translationGroup?: string,
-  ): Observable<{ data: FaqGroup }> {
+  ): Observable<{ data: KbArticleGroup }> {
     return translationGroup === undefined
-      ? this.http.post<{ data: FaqGroup }>(`${api}/faqs`, payload)
-      : this.http.put<{ data: FaqGroup }>(`${api}/faqs/${translationGroup}`, payload);
+      ? this.http.post<{ data: KbArticleGroup }>(`${api}/kb/articles`, payload)
+      : this.http.put<{ data: KbArticleGroup }>(`${api}/kb/articles/${translationGroup}`, payload);
   }
 
-  translateFaqGroup(
+  translateKbArticleGroup(
     translationGroup: string,
     source: 'ms' | 'en',
     target: 'ms' | 'en',
-  ): Observable<{ data: FaqGroup }> {
-    return this.http.post<{ data: FaqGroup }>(`${api}/faqs/${translationGroup}/translate`, {
+  ): Observable<{ data: KbArticleGroup }> {
+    return this.http.post<{ data: KbArticleGroup }>(`${api}/kb/articles/${translationGroup}/translate`, {
       source,
       target,
     });
   }
 
-  deleteFaqGroup(translationGroup: string): Observable<unknown> {
-    return this.http.delete(`${api}/faqs/${translationGroup}`);
+  deleteKbArticleGroup(translationGroup: string): Observable<unknown> {
+    return this.http.delete(`${api}/kb/articles/${translationGroup}`);
   }
 
-  faqDocuments(translationGroup: string): Observable<{ data: FaqDocument[] }> {
-    return this.http.get<{ data: FaqDocument[] }>(`${api}/faqs/${translationGroup}/documents`);
+  kbDocuments(translationGroup: string): Observable<{ data: KbDocument[] }> {
+    return this.http.get<{ data: KbDocument[] }>(`${api}/kb/articles/${translationGroup}/documents`);
   }
 
-  uploadFaqDocument(translationGroup: string, file: File): Observable<{ data: FaqDocument }> {
+  uploadKbDocument(translationGroup: string, file: File): Observable<{ data: KbDocument }> {
     const body = new FormData();
     body.append('file', file);
 
-    return this.http.post<{ data: FaqDocument }>(`${api}/faqs/${translationGroup}/document`, body);
+    return this.http.post<{ data: KbDocument }>(`${api}/kb/articles/${translationGroup}/document`, body);
   }
 
-  deleteFaqDocument(translationGroup: string, id: number): Observable<unknown> {
-    return this.http.delete(`${api}/faqs/${translationGroup}/documents/${id}`);
+  deleteKbDocument(translationGroup: string, id: number): Observable<unknown> {
+    return this.http.delete(`${api}/kb/articles/${translationGroup}/documents/${id}`);
   }
 
   // Webhooks

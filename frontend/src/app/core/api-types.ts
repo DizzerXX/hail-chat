@@ -43,8 +43,8 @@ export interface Conversation {
   created_at: string;
   messages?: Message[];
   activity?: ConversationEvent[];
-  viewed_faqs?: { id: number; question: string; answer: string }[];
-  faq_searches?: string[];
+  viewed_kb_articles?: { id: number; question: string; answer: string }[];
+  kb_searches?: string[];
 }
 
 export interface ConversationEvent {
@@ -88,7 +88,7 @@ export interface InboxSummary {
   channel_type: 'standalone' | 'mitel_openmedia';
 }
 
-export interface PublicFaq {
+export interface PublicKbArticle {
   id: number;
   language: string;
   question: string;
@@ -99,7 +99,7 @@ export interface PublicFaq {
   document?: { uuid: string; name: string; size: number } | null;
 }
 
-export interface FaqDocument {
+export interface KbDocument {
   id: number;
   uuid: string;
   version: number;
@@ -149,8 +149,8 @@ export interface PreChatOverride {
   custom_fields?: CustomField[];
 }
 
-/** Inbox choice for FAQ scoping; served to FAQ managers without inboxes.manage. */
-export interface FaqInbox {
+/** Inbox choice for Knowledge Base scoping; served to KB managers without inboxes.manage. */
+export interface KbInbox {
   id: number;
   name: string;
   slug: string;
@@ -210,30 +210,30 @@ export interface AgentDirectoryEntry {
   team_ids: number[];
 }
 
-export type FaqStatus = 'draft' | 'in_review' | 'needs_update' | 'approved';
+export type KbArticleStatus = 'draft' | 'in_review' | 'needs_update' | 'approved';
 
-export interface FaqCategory {
+export interface KbCategory {
   id: number;
   names: { ms?: string; en?: string };
   position: number;
 }
 
-export interface FaqTranslation {
+export interface KbTranslation {
   id?: number;
   question: string;
   answer: string;
   keywords: string[];
-  status: FaqStatus;
+  status: KbArticleStatus;
   usage_count?: number;
 }
 
-export interface FaqGroup {
+export interface KbArticleGroup {
   translation_group: string;
   category: { id: number; names: { ms?: string; en?: string } } | null;
   slug: string | null;
   inbox_id: number | null;
   reviewer_notes: string | null;
-  translations: { ms: FaqTranslation | null; en: FaqTranslation | null };
+  translations: { ms: KbTranslation | null; en: KbTranslation | null };
   usage_count: number;
   updated_at: string;
 }
@@ -456,7 +456,7 @@ export interface AnalyticsSummary {
   to: string;
   conversations_per_day: { date: string; count: number }[];
   avg_handle_seconds: number | null;
-  faq: { queries: number; hits: number; hit_rate: number | null };
+  kb: { queries: number; hits: number; hit_rate: number | null };
   totals: {
     conversations: number;
     closed: number;

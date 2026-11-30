@@ -134,7 +134,7 @@ function makeSandbox({ storage = {}, responses, faqs = [], faqSkipBot = false, f
       // FAQ-deflection list is fetched to build the opening screen; answer
       // out-of-band (empty by default = skip straight to the pre-chat form).
       // `faqs` may be an array (same for every language) or a {lang: [...]} map.
-      if (String(url).includes('/faqs')) {
+      if (String(url).includes('/kb-articles')) {
         const lang = (String(url).match(/language=([a-z]+)/) || [])[1];
         if (faqGate[lang]) await faqGate[lang]; // lets a scenario hold one language's response
         const list = Array.isArray(faqs) ? faqs : faqs[lang] || [];
@@ -464,7 +464,7 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   const docItem = refs.faqList.children[1];
   const docLink = docItem.children[1].children.find((n) => n.classes.has('tdec-faq-doc'))?.children[0];
   check(docLink?.tag === 'a', 'an answer with a document renders a download link');
-  check(docLink?.href.endsWith('/api/v1/public/faq-documents/d0c-uuid-1'), 'the link targets the public document route');
+  check(docLink?.href.endsWith('/api/v1/public/kb-documents/d0c-uuid-1'), 'the link targets the public document route');
   check(docLink?.textContent === '<b>panduan</b>.pdf', 'the link text is the file name, set as text');
   check(docLink?.target === '_blank' && docLink?.rel === 'noopener noreferrer', 'the link opens safely in a new tab');
   check(!firstItem.children[1].children.some((n) => n.classes.has('tdec-faq-doc')), 'an answer without a document has no download link');
@@ -832,8 +832,8 @@ const agentMessage = { id: 3, sender_type: 'agent', agent: { id: 1, display_name
   check(cleared.includes(strayId), 'start() cancels the pending FAQ-search debounce');
 
   const sent = JSON.parse(sandbox.lastFetch.options.body);
-  check(JSON.stringify(sent.viewed_faq_ids) === '[23,21]', 'sends expanded FAQ ids in order, once each, ignoring collapses');
-  check(sent.faq_searches.join('|') === 'refund|Password', 'sends trimmed, de-duplicated search terms of 2+ chars');
+  check(JSON.stringify(sent.viewed_kb_article_ids) === '[23,21]', 'sends expanded FAQ ids in order, once each, ignoring collapses');
+  check(sent.kb_searches.join('|') === 'refund|Password', 'sends trimmed, de-duplicated search terms of 2+ chars');
   check(sent.meta.page === 'http://localhost:8010/widget-demo.html', 'meta.page is still sent untouched');
 }
 

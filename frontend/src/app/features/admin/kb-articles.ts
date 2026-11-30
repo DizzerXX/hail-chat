@@ -11,15 +11,15 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
-import { FaqCategory, FaqGroup, FaqInbox, FaqStatus } from '../../core/api-types';
+import { KbCategory, KbArticleGroup, KbInbox, KbArticleStatus } from '../../core/api-types';
 import { AdminApiService } from './admin-api.service';
 import { ConfirmService } from '../../core/confirm.service';
-import { FaqCategoriesDialog } from './faq-categories-dialog';
-import { FaqDialog } from './faq-dialog';
-import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
+import { KbCategoriesDialog } from './kb-categories-dialog';
+import { KbArticleDialog } from './kb-article-dialog';
+import { KB_STATUSES, kbStatusLabel } from './kb-status';
 
 @Component({
-  selector: 'app-faqs',
+  selector: 'app-kb-articles',
   imports: [
     DatePipe,
     FormsModule,
@@ -35,7 +35,7 @@ import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
   template: `
     <div class="page">
       <div class="page-header">
-        <h1>FAQ CMS</h1>
+        <h1>Knowledge Base</h1>
         <span class="spacer"></span>
         <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
           <mat-label>Search question/answer</mat-label>
@@ -71,7 +71,7 @@ import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
         <button matButton (click)="manageCategories()">Manage categories</button>
         <button matButton="filled" (click)="edit()">
           <mat-icon>add</mat-icon>
-          New FAQ
+          New article
         </button>
       </div>
 
@@ -145,20 +145,20 @@ import { FAQ_STATUSES, faqStatusLabel } from './faq-status';
     }
   `,
 })
-export class Faqs implements OnInit {
+export class KbArticles implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly columns = ['question', 'category', 'inbox', 'languages', 'usage', 'updated', 'actions'];
-  protected readonly groups = signal<FaqGroup[]>([]);
-  protected readonly categories = signal<FaqCategory[]>([]);
-  protected readonly inboxes = signal<FaqInbox[]>([]);
-  protected readonly statuses = FAQ_STATUSES;
-  protected readonly statusLabel = faqStatusLabel;
+  protected readonly groups = signal<KbArticleGroup[]>([]);
+  protected readonly categories = signal<KbCategory[]>([]);
+  protected readonly inboxes = signal<KbInbox[]>([]);
+  protected readonly statuses = KB_STATUSES;
+  protected readonly statusLabel = kbStatusLabel;
   protected search = '';
-  protected status: FaqStatus | null = null;
+  protected status: KbArticleStatus | null = null;
   protected categoryId: number | null = null;
   protected inboxId: number | null = null;
 
@@ -172,7 +172,7 @@ export class Faqs implements OnInit {
 
   protected manageCategories(): void {
     this.dialog
-      .open(FaqCategoriesDialog, { width: '760px' })
+      .open(KbCategoriesDialog, { width: '760px' })
       .afterClosed()
       .subscribe(() => {
         void this.loadCategories();
@@ -182,7 +182,7 @@ export class Faqs implements OnInit {
 
   private async loadCategories(): Promise<void> {
     try {
-      this.categories.set((await firstValueFrom(this.api.faqCategories())).data);
+      this.categories.set((await firstValueFrom(this.api.kbCategories())).data);
     } catch {
       this.snackBar.open('Could not load categories.', 'Dismiss', { duration: 5000 });
     }
@@ -190,7 +190,7 @@ export class Faqs implements OnInit {
 
   private async loadInboxes(): Promise<void> {
     try {
-      this.inboxes.set((await firstValueFrom(this.api.faqInboxes())).data);
+      this.inboxes.set((await firstValueFrom(this.api.kbInboxes())).data);
     } catch {
       this.snackBar.open('Could not load inboxes.', 'Dismiss', { duration: 5000 });
     }
@@ -204,9 +204,9 @@ export class Faqs implements OnInit {
     return this.inboxes().find((inbox) => inbox.id === inboxId)?.name ?? `Inbox #${inboxId}`;
   }
 
-  protected edit(group?: FaqGroup): void {
+  protected edit(group?: KbArticleGroup): void {
     this.dialog
-      .open(FaqDialog, { data: group ?? null, width: '640px' })
+      .open(KbArticleDialog, { data: group ?? null, width: '640px' })
       .afterClosed()
       .subscribe((saved) => {
         if (saved) {
@@ -215,16 +215,16 @@ export class Faqs implements OnInit {
       });
   }
 
-  protected async remove(group: FaqGroup): Promise<void> {
-    if ((await this.confirm.ask({ message: 'Delete this FAQ in all languages?', danger: true }))) {
-      await firstValueFrom(this.api.deleteFaqGroup(group.translation_group));
+  protected async remove(group: KbArticleGroup): Promise<void> {
+    if ((await this.confirm.ask({ message: 'Delete this article in all languages?', danger: true }))) {
+      await firstValueFrom(this.api.deleteKbArticleGroup(group.translation_group));
       await this.reload();
     }
   }
 
   protected async reload(): Promise<void> {
     const response = await firstValueFrom(
-      this.api.faqGroups({
+      this.api.kbArticleGroups({
         search: this.search || undefined,
         status: this.status ?? undefined,
         category_id: this.categoryId ?? undefined,

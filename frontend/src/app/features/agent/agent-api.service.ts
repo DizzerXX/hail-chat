@@ -12,7 +12,7 @@ import {
   InboxSummary,
   Message,
   Paginated,
-  PublicFaq,
+  PublicKbArticle,
 } from '../../core/api-types';
 
 const api = `${environment.apiUrl}/api/v1`;
@@ -107,7 +107,7 @@ export class AgentApiService {
   kbSearch(
     uuid: string,
     query: { search?: string; categoryId?: number } = {},
-  ): Observable<{ data: PublicFaq[] }> {
+  ): Observable<{ data: PublicKbArticle[] }> {
     const params: Record<string, string> = {};
     if (query.search) {
       params['search'] = query.search;
@@ -115,19 +115,19 @@ export class AgentApiService {
     if (query.categoryId !== undefined) {
       params['category_id'] = String(query.categoryId);
     }
-    return this.http.get<{ data: PublicFaq[] }>(`${api}/agent/conversations/${uuid}/faqs`, {
+    return this.http.get<{ data: PublicKbArticle[] }>(`${api}/agent/conversations/${uuid}/kb/articles`, {
       params,
     });
   }
 
-  kbSuggestions(uuid: string): Observable<{ data: PublicFaq[] }> {
-    return this.http.get<{ data: PublicFaq[] }>(
-      `${api}/agent/conversations/${uuid}/faq-suggestions`,
+  kbSuggestions(uuid: string): Observable<{ data: PublicKbArticle[] }> {
+    return this.http.get<{ data: PublicKbArticle[] }>(
+      `${api}/agent/conversations/${uuid}/kb/suggestions`,
     );
   }
 
   kbUsed(uuid: string, id: number): Observable<unknown> {
-    return this.http.post(`${api}/agent/conversations/${uuid}/faqs/${id}/used`, {});
+    return this.http.post(`${api}/agent/conversations/${uuid}/kb/articles/${id}/used`, {});
   }
 
   translateMessage(uuid: string, messageId: number, target?: string): Observable<{ data: Message }> {

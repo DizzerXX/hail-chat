@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { FaqPreview } from './faq-preview';
+import { KbPreview } from './kb-preview';
 
 async function render(question: string, answer: string): Promise<HTMLElement> {
-  await TestBed.configureTestingModule({ imports: [FaqPreview] }).compileComponents();
-  const fixture = TestBed.createComponent(FaqPreview);
+  await TestBed.configureTestingModule({ imports: [KbPreview] }).compileComponents();
+  const fixture = TestBed.createComponent(KbPreview);
   fixture.componentRef.setInput('question', question);
   fixture.componentRef.setInput('answer', answer);
   await fixture.whenStable();
@@ -11,7 +11,7 @@ async function render(question: string, answer: string): Promise<HTMLElement> {
   return fixture.nativeElement as HTMLElement;
 }
 
-describe('FaqPreview', () => {
+describe('KbPreview', () => {
   it('linkifies http urls only', async () => {
     const el = await render(
       'Q?',

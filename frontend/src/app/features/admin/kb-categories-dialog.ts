@@ -18,7 +18,7 @@ interface CategoryRow {
 }
 
 @Component({
-  selector: 'app-faq-categories-dialog',
+  selector: 'app-kb-categories-dialog',
   imports: [
     FormsModule,
     MatButtonModule,
@@ -28,7 +28,7 @@ interface CategoryRow {
     MatInputModule,
   ],
   template: `
-    <h2 mat-dialog-title>FAQ categories</h2>
+    <h2 mat-dialog-title>Knowledge Base categories</h2>
     <mat-dialog-content>
       @for (row of rows(); track $index) {
         <div class="row">
@@ -75,7 +75,7 @@ interface CategoryRow {
     }
   `,
 })
-export class FaqCategoriesDialog implements OnInit {
+export class KbCategoriesDialog implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly snackBar = inject(MatSnackBar);
@@ -84,7 +84,7 @@ export class FaqCategoriesDialog implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const { data } = await firstValueFrom(this.api.faqCategories());
+      const { data } = await firstValueFrom(this.api.kbCategories());
       this.rows.set(
         data.map((category) => ({
           id: category.id,
@@ -105,7 +105,7 @@ export class FaqCategoriesDialog implements OnInit {
   protected async save(row: CategoryRow): Promise<void> {
     try {
       const { data } = await firstValueFrom(
-        this.api.saveFaqCategory(
+        this.api.saveKbCategory(
           { names: { ms: row.ms.trim(), en: row.en.trim() }, position: Number(row.position) || 0 },
           row.id ?? undefined,
         ),
@@ -125,14 +125,14 @@ export class FaqCategoriesDialog implements OnInit {
   protected async remove(row: CategoryRow, index: number): Promise<void> {
     if (row.id !== null) {
       const confirmed = await this.confirm.ask({
-        message: 'Delete this category? FAQs in it become uncategorised.',
+        message: 'Delete this category? Articles in it become uncategorised.',
         danger: true,
       });
       if (!confirmed) {
         return;
       }
       try {
-        await firstValueFrom(this.api.deleteFaqCategory(row.id));
+        await firstValueFrom(this.api.deleteKbCategory(row.id));
       } catch (error) {
         this.showError(error, 'Delete failed.');
         return;

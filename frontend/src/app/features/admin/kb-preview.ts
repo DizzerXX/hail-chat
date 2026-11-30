@@ -26,9 +26,9 @@ function linkify(text: string): Segment[] {
   return segments;
 }
 
-/** Widget-style accordion item showing how an FAQ answer will read to visitors. */
+/** Widget-style accordion item showing how a Knowledge Base answer will read to visitors. */
 @Component({
-  selector: 'app-faq-preview',
+  selector: 'app-kb-preview',
   template: `
     <div class="item" [class.open]="open">
       <button type="button" class="q" (click)="open = !open" [attr.aria-expanded]="open">
@@ -75,7 +75,7 @@ function linkify(text: string): Segment[] {
     }
   `,
 })
-export class FaqPreview {
+export class KbPreview {
   readonly question = input('');
   readonly answer = input('');
 

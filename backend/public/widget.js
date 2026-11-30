@@ -76,8 +76,8 @@
     let faqCategory = null; // active category chip id; null = "All"
     // What the visitor did on the FAQ screen, sent with the first message so the
     // agent doesn't repeat it. Both are cleared once the chat has started.
-    let viewedFaqIds = []; // ids expanded, in order, de-duplicated
-    let faqSearches = []; // trimmed search terms (2+ chars), de-duplicated case-insensitively
+    let viewedKbArticleIds = []; // ids expanded, in order, de-duplicated
+    let kbSearches = []; // trimmed search terms (2+ chars), de-duplicated case-insensitively
     let faqSearchTimer = null;
     const faqUiCopy = {
         ms: { search: 'Cari jawapan\u2026', all: 'Semua', none: 'Tiada jawapan sepadan.' },
@@ -631,8 +631,8 @@
             visitor_phone: visitor.visitor_phone,
             language: refs.lang.value,
             fields: fields,
-            viewed_faq_ids: viewedFaqIds,
-            faq_searches: faqSearches,
+            viewed_kb_article_ids: viewedKbArticleIds,
+            kb_searches: kbSearches,
             meta: { page: location.href },
         });
 
@@ -649,8 +649,8 @@
         // add a term to the next chat's list.
         clearTimeout(faqSearchTimer);
         faqSearchTimer = null;
-        viewedFaqIds = [];
-        faqSearches = [];
+        viewedKbArticleIds = [];
+        kbSearches = [];
         setConversation(result.data.data);
         localStorage.setItem(storageKey, conversation.uuid);
         (conversation.messages || []).forEach(render);
@@ -692,7 +692,7 @@
         try {
             const result = await request(
                 'GET',
-                `/api/v1/public/inboxes/${config.inbox}/faqs?language=${encodeURIComponent(language)}`,
+                `/api/v1/public/inboxes/${config.inbox}/kb-articles?language=${encodeURIComponent(language)}`,
             );
             if (result.status >= 200 && result.status < 300 && result.data && Array.isArray(result.data.data)) {
                 return result.data.data;
@@ -828,7 +828,7 @@
                 // Download link for the FAQ's current document; text + attributes only, never innerHTML.
                 const docRow = element('div', 'tdec-faq-doc');
                 const docLink = element('a', '', faq.document.name || 'Document');
-                docLink.href = config.api + '/api/v1/public/faq-documents/' + encodeURIComponent(faq.document.uuid);
+                docLink.href = config.api + '/api/v1/public/kb-documents/' + encodeURIComponent(faq.document.uuid);
                 docLink.target = '_blank';
                 docLink.rel = 'noopener noreferrer';
                 docRow.appendChild(docLink);
@@ -838,7 +838,7 @@
             q.addEventListener('click', function () {
                 item.classList.toggle('open');
                 // Expanding counts as reading it; collapsing does not.
-                if (item.classList.contains('open') && viewedFaqIds.indexOf(faq.id) === -1 && viewedFaqIds.length < 50) viewedFaqIds.push(faq.id);
+                if (item.classList.contains('open') && viewedKbArticleIds.indexOf(faq.id) === -1 && viewedKbArticleIds.length < 50) viewedKbArticleIds.push(faq.id);
             });
 
             item.append(q, a);
@@ -851,10 +851,10 @@
     function recordFaqSearch() {
         clearTimeout(faqSearchTimer);
         const term = faqQuery.trim().slice(0, 200);
-        if (term.length < 2 || faqSearches.length >= 20) return;
+        if (term.length < 2 || kbSearches.length >= 20) return;
         const lower = term.toLowerCase();
-        if (faqSearches.some(function (t) { return t.toLowerCase() === lower; })) return;
-        faqSearches.push(term);
+        if (kbSearches.some(function (t) { return t.toLowerCase() === lower; })) return;
+        kbSearches.push(term);
     }
 
     // The FAQ screen's CTA: move on to the pre-chat form.

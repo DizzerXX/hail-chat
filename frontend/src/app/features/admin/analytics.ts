@@ -55,13 +55,13 @@ import { BarChart } from './bar-chart';
           <mat-card appearance="outlined">
             <mat-card-content>
               <div class="value">
-                @if (summary.faq.hit_rate !== null) {
-                  {{ summary.faq.hit_rate * 100 | number: '1.0-1' }}%
+                @if (summary.kb.hit_rate !== null) {
+                  {{ summary.kb.hit_rate * 100 | number: '1.0-1' }}%
                 } @else {
                   —
                 }
               </div>
-              <div class="label muted">FAQ hit rate ({{ summary.faq.hits }}/{{ summary.faq.queries }})</div>
+              <div class="label muted">Knowledge Base hit rate ({{ summary.kb.hits }}/{{ summary.kb.queries }})</div>
             </mat-card-content>
           </mat-card>
 
@@ -128,8 +128,8 @@ import { BarChart } from './bar-chart';
 
         <mat-card appearance="outlined">
           <mat-card-header>
-            <mat-card-title>Top missed FAQ queries</mat-card-title>
-            <mat-card-subtitle>Feed these into the FAQ CMS</mat-card-subtitle>
+            <mat-card-title>Top missed Knowledge Base queries</mat-card-title>
+            <mat-card-subtitle>Feed these into the Knowledge Base</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
             <table mat-table [dataSource]="summary.top_missed_queries">

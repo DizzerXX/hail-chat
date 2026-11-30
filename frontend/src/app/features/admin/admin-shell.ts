@@ -131,7 +131,7 @@ export class AdminShell implements OnInit, OnDestroy {
     { path: 'inboxes', label: 'Inboxes', icon: 'inbox', permission: 'inboxes.manage' },
     { path: 'teams', label: 'Teams', icon: 'groups', permission: 'teams.manage' },
     { path: 'users', label: 'Users & Agents', icon: 'badge', permission: 'agents.manage' },
-    { path: 'faqs', label: 'FAQ CMS', icon: 'quiz', permission: 'faqs.manage' },
+    { path: 'kb', label: 'Knowledge Base', icon: 'menu_book', permission: 'kb.manage' },
     { path: 'canned-responses', label: 'Canned responses', icon: 'post_add', permission: 'canned_responses.manage' },
     { path: 'webhooks', label: 'Webhooks', icon: 'webhook', permission: 'webhooks.manage' },
     { path: 'routing', label: 'Routing rules', icon: 'alt_route', permission: 'routing.manage' },

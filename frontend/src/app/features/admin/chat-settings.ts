@@ -217,8 +217,8 @@ import { PrechatFieldsEditor } from './prechat-fields-editor';
               }
             </div>
             <p class="muted hint">
-              The title, prompt, and button switch with the widget's language tabs. FAQs themselves
-              are managed on the FAQs page.
+              The title, prompt, and button switch with the widget's language tabs. The articles
+              are managed on the Knowledge Base page.
             </p>
           </mat-card-content>
         </mat-card>

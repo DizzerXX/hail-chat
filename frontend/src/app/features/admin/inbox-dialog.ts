@@ -177,7 +177,7 @@ interface CmsParam {
         </div>
       }
 
-      <mat-slide-toggle [(ngModel)]="botEnabled">FAQ bot answers first</mat-slide-toggle>
+      <mat-slide-toggle [(ngModel)]="botEnabled">Knowledge Base bot answers first</mat-slide-toggle>
       @if (botEnabled) {
         <mat-slide-toggle [(ngModel)]="escalateOnMiss"
           >Escalate to agents on bot miss</mat-slide-toggle

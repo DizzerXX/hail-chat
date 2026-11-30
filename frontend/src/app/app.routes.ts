@@ -65,9 +65,9 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/users').then((m) => m.Users),
       },
       {
-        path: 'faqs',
-        canActivate: [permissionGuard('faqs.manage')],
-        loadComponent: () => import('./features/admin/faqs').then((m) => m.Faqs),
+        path: 'kb',
+        canActivate: [permissionGuard('kb.manage')],
+        loadComponent: () => import('./features/admin/kb-articles').then((m) => m.KbArticles),
       },
       {
         path: 'canned-responses',

@@ -234,7 +234,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
             <mat-menu #cannedMenu="matMenu" class="quick-replies">
               @for (canned of cannedResponses(); track canned.id) {
                 <button mat-menu-item (click)="useCanned(canned)">
-                  <span class="faq-question">{{ canned.title }}</span>
+                  <span class="canned-title">{{ canned.title }}</span>
                 </button>
               } @empty {
                 <button mat-menu-item disabled>No canned responses</button>
@@ -442,7 +442,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
           }
               </div>
             </mat-tab>
-            @if (auth.hasPermission('faqs.view')) {
+            @if (auth.hasPermission('kb.view')) {
               <mat-tab>
                 <ng-template mat-tab-label>
                   <span [matBadge]="kbHint()" [matBadgeHidden]="kbHint() === 0" matBadgeOverlap="false">KBase</span>
@@ -1101,7 +1101,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
         color: var(--tde-ink);
       }
     }
-    .faq-question {
+    .canned-title {
       max-width: 420px;
       overflow: hidden;
       text-overflow: ellipsis;

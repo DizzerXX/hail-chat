@@ -249,7 +249,7 @@ export class NavRail {
             'inboxes.manage',
             'teams.manage',
             'agents.manage',
-            'faqs.manage',
+            'kb.manage',
             'webhooks.manage',
             'routing.manage',
             'license.manage',

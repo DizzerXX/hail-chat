@@ -122,7 +122,7 @@
         let query = '';
         let category = null; // active chip id; null = "All"
         let panelOpen = false;
-        const itemsById = new Map(); // faq id -> { item, q }
+        const itemsById = new Map(); // article id -> { item, q }
 
         const refs = {};
         let host = null;
@@ -299,10 +299,10 @@
         // ---------- data ----------
         // The inbox's approved articles for a language, or null on any failure
         // (network error, 404 inbox, non-JSON, unexpected shape).
-        async function loadFaqs(language) {
+        async function loadArticles(language) {
             try {
                 const res = await fetch(
-                    config.api + '/api/v1/public/inboxes/' + encodeURIComponent(config.inbox) + '/faqs?language=' + encodeURIComponent(language),
+                    config.api + '/api/v1/public/inboxes/' + encodeURIComponent(config.inbox) + '/kb-articles?language=' + encodeURIComponent(language),
                 );
                 if (!res.ok) return null;
                 const body = await res.json();
@@ -329,9 +329,9 @@
             refs.chips.hidden = true;
             refs.list.replaceChildren();
             itemsById.clear();
-            const faqs = await loadFaqs(language);
+            const articles = await loadArticles(language);
             if (lang !== language) return; // the visitor switched again meanwhile
-            if (faqs) cache[language] = faqs;
+            if (articles) cache[language] = articles;
             resetFilters();
         }
 
@@ -354,10 +354,10 @@
             refs.chips.replaceChildren();
             const seen = {};
             const categories = [];
-            (cache[lang] || []).forEach(function (faq) {
-                if (faq.category && !seen[faq.category.id]) {
-                    seen[faq.category.id] = true;
-                    categories.push(faq.category);
+            (cache[lang] || []).forEach(function (article) {
+                if (article.category && !seen[article.category.id]) {
+                    seen[article.category.id] = true;
+                    categories.push(article.category);
                 }
             });
             refs.chips.hidden = !categories.length;
@@ -384,14 +384,14 @@
         function applyFilters() {
             const all = cache[lang] || [];
             const q = query.trim().toLowerCase();
-            const filtered = all.filter(function (faq) {
-                if (category !== null && !(faq.category && faq.category.id === category)) return false;
-                return !q || (faq.question + ' ' + (faq.answer || '')).toLowerCase().indexOf(q) !== -1;
+            const filtered = all.filter(function (article) {
+                if (category !== null && !(article.category && article.category.id === category)) return false;
+                return !q || (article.question + ' ' + (article.answer || '')).toLowerCase().indexOf(q) !== -1;
             });
             renderList(filtered, all.length);
         }
 
-        function renderList(faqs, total) {
+        function renderList(articles, total) {
             refs.list.replaceChildren();
             itemsById.clear();
             // Nothing to search or filter when the list failed to load or is empty.
@@ -400,27 +400,27 @@
                 refs.list.appendChild(element('div', 'tdkb-empty', ui('unavailable')));
                 return;
             }
-            if (!faqs.length) {
+            if (!articles.length) {
                 refs.list.appendChild(element('div', 'tdkb-empty', ui('none')));
                 return;
             }
-            faqs.forEach(function (faq) {
+            articles.forEach(function (article) {
                 const item = element('div', 'tdkb-item');
 
                 const q = element('button', 'tdkb-q');
                 q.type = 'button';
                 q.setAttribute('aria-expanded', 'false');
-                q.appendChild(element('span', 'tdkb-q-text', faq.question));
+                q.appendChild(element('span', 'tdkb-q-text', article.question));
                 q.appendChild(element('span', 'tdkb-chev', '▾'));
 
                 const a = element('div', 'tdkb-a');
-                appendLinkified(a, faq.answer || '');
-                if (faq.document && faq.document.uuid) {
+                appendLinkified(a, article.answer || '');
+                if (article.document && article.document.uuid) {
                     // Text + attributes only, never innerHTML.
                     const docRow = element('div', 'tdkb-doc');
                     const docLink = document.createElement('a');
-                    docLink.textContent = faq.document.name || 'Document';
-                    docLink.href = config.api + '/api/v1/public/faq-documents/' + encodeURIComponent(faq.document.uuid);
+                    docLink.textContent = article.document.name || 'Document';
+                    docLink.href = config.api + '/api/v1/public/kb-documents/' + encodeURIComponent(article.document.uuid);
                     docLink.target = '_blank';
                     docLink.rel = 'noopener noreferrer';
                     docRow.appendChild(docLink);
@@ -433,7 +433,7 @@
 
                 item.append(q, a);
                 refs.list.appendChild(item);
-                itemsById.set(faq.id, { item: item, q: q });
+                itemsById.set(article.id, { item: item, q: q });
             });
         }
 

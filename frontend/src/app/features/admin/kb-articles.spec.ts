@@ -2,24 +2,24 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
-import { Faqs } from './faqs';
+import { KbArticles } from './kb-articles';
 
-describe('Faqs', () => {
-  it('still lists FAQs and shows an error when categories fail to load', async () => {
+describe('KbArticles', () => {
+  it('still lists KB articles and shows an error when categories fail to load', async () => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [Faqs],
+      imports: [KbArticles],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideAnimationsAsync()],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(Faqs);
+    const fixture = TestBed.createComponent(KbArticles);
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
 
     http
-      .expectOne((r) => r.url.endsWith('/faq-categories'))
+      .expectOne((r) => r.url.endsWith('/kb/categories'))
       .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
-    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/faqs')).flush({
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles')).flush({
       data: [
         {
           translation_group: 'g-1',
@@ -43,11 +43,11 @@ describe('Faqs', () => {
   it('shows the inbox name column and filters by inbox', async () => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [Faqs],
+      imports: [KbArticles],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideAnimationsAsync()],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(Faqs);
+    const fixture = TestBed.createComponent(KbArticles);
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
 
@@ -62,12 +62,12 @@ describe('Faqs', () => {
       updated_at: '2026-07-09T00:00:00Z',
     });
 
-    http.expectOne((r) => r.url.endsWith('/faq-categories')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/kb/categories')).flush({ data: [] });
     http
-      .expectOne((r) => r.url.endsWith('/faqs/inboxes'))
+      .expectOne((r) => r.url.endsWith('/kb/articles/inboxes'))
       .flush({ data: [{ id: 3, name: 'Support', slug: 'support' }] });
     http
-      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/faqs'))
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'))
       .flush({ data: [group('g-1', null), group('g-2', 3), group('g-3', 9)] });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -83,7 +83,7 @@ describe('Faqs', () => {
     };
     component.inboxId = 3;
     const reloading = component.reload();
-    const req = http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/faqs'));
+    const req = http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
     expect(req.request.params.get('inbox_id')).toBe('3');
     req.flush({ data: [] });
     await reloading;

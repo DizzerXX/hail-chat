@@ -19,8 +19,8 @@ const conversation = (uuid: string): Conversation =>
     inbox: { id: 7, slug: 'support', name: 'Support' },
     meta: null,
     messages: [],
-    viewed_faqs: [{ id: 1, question: 'Seen', answer: 'Seen answer' }],
-    faq_searches: [],
+    viewed_kb_articles: [{ id: 1, question: 'Seen', answer: 'Seen answer' }],
+    kb_searches: [],
     last_activity_at: '2026-11-27T00:00:00Z',
     accepted_at: null,
     closed_at: null,
@@ -49,7 +49,7 @@ describe('Chat right panel tabs', () => {
         { provide: EchoService, useValue: fakeEcho },
       ],
     }).compileComponents();
-    TestBed.inject(AuthService).user.set({ permissions: ['faqs.view'] } as never);
+    TestBed.inject(AuthService).user.set({ permissions: ['kb.view'] } as never);
     const http = TestBed.inject(HttpTestingController);
 
     const fixture: ComponentFixture<Chat> = TestBed.createComponent(Chat);
@@ -58,11 +58,11 @@ describe('Chat right panel tabs', () => {
     let suggestionCalls = 0;
     let listCalls = 0;
     const flushKb = (): void => {
-      http.match((r) => r.url.endsWith('/faq-suggestions')).forEach((r) => {
+      http.match((r) => r.url.endsWith('/kb/suggestions')).forEach((r) => {
         suggestionCalls++;
         r.flush({ data: [{ id: 9, language: 'en', question: 'S', answer: 'A', slug: 's', category: null }] });
       });
-      http.match((r) => r.url.endsWith('/faqs')).forEach((r) => {
+      http.match((r) => r.url.endsWith('/kb/articles')).forEach((r) => {
         listCalls++;
         r.flush({ data: [] });
       });
@@ -155,7 +155,7 @@ describe('Chat KBase insert follows the composer', () => {
         { provide: EchoService, useValue: fakeEcho },
       ],
     }).compileComponents();
-    TestBed.inject(AuthService).user.set({ permissions: ['faqs.view'], ...user } as never);
+    TestBed.inject(AuthService).user.set({ permissions: ['kb.view'], ...user } as never);
     const http = TestBed.inject(HttpTestingController);
     const fixture: ComponentFixture<Chat> = TestBed.createComponent(Chat);
     fixture.detectChanges();

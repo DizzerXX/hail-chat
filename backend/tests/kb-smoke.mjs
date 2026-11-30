@@ -114,7 +114,7 @@ const EN = [
   { id: 5, language: 'en', question: 'Is it free?', answer: 'Yes.', slug: 'free', category: null, document: null },
 ];
 
-function makeEnv({ attrs = {}, inline = true, hash = '', faqs = { ms: MS, en: EN }, status = 200, nonJson = false, networkDown = false, withTarget = true, tdechat = undefined } = {}) {
+function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en: EN }, status = 200, nonJson = false, networkDown = false, withTarget = true, tdechat = undefined } = {}) {
   const body = new FakeNode('body');
   const windowNode = new FakeNode('window');
   const target = new FakeNode('div');
@@ -149,7 +149,7 @@ function makeEnv({ attrs = {}, inline = true, hash = '', faqs = { ms: MS, en: EN
         status,
         json: async () => {
           if (nonJson) throw new SyntaxError('Unexpected token <');
-          return { data: faqs[lang] || [] };
+          return { data: articles[lang] || [] };
         },
       };
     },
@@ -201,7 +201,7 @@ const questionTexts = (u) => u.items().map(qText);
   const u = ui(env.target.shadowRoot);
   check(u.style && u.style.textContent.includes('.tdkb-'), 'styles live inside the shadow root');
   check(/:host\{all:initial;display:block\}/.test(u.style.textContent), 'shadow stylesheet resets inherited host CSS with :host{all:initial}');
-  check(env.fetches.length === 1 && env.fetches[0] === 'http://kb.example:8010/api/v1/public/inboxes/support/faqs?language=ms', 'api defaults to the script origin and starts in ms');
+  check(env.fetches.length === 1 && env.fetches[0] === 'http://kb.example:8010/api/v1/public/inboxes/support/kb-articles?language=ms', 'api defaults to the script origin and starts in ms');
   check(u.title.textContent === 'Pusat Bantuan', 'header title copy (ms)');
   check(u.items().length === 4, 'renders every article');
   check(u.search.attrs['aria-label'] === 'Cari jawapan…' && u.search.placeholder === 'Cari jawapan…', 'search input has aria-label and placeholder from the copy');
@@ -303,7 +303,7 @@ const questionTexts = (u) => u.items().map(qText);
   const u = ui(env.target.shadowRoot);
   const first = u.items()[0];
   const docLink = all(first, 'tdkb-doc')[0].children[0];
-  check(docLink.tag === 'a' && docLink.href === 'http://kb.example:8010/api/v1/public/faq-documents/doc-uuid-1', 'document link points at public faq-documents/{uuid}');
+  check(docLink.tag === 'a' && docLink.href === 'http://kb.example:8010/api/v1/public/kb-documents/doc-uuid-1', 'document link points at public kb-documents/{uuid}');
   check(docLink.textContent === 'Panduan.pdf' && docLink.target === '_blank' && docLink.rel === 'noopener noreferrer', 'document link text is the file name, new tab, noopener');
   check(all(u.items()[1], 'tdkb-doc').length === 0, 'no document row when the article has none');
 
@@ -396,7 +396,7 @@ for (const [label, opts] of [
   ['404 inbox', { status: 404 }],
   ['network error', { networkDown: true }],
   ['non-JSON response', { nonJson: true }],
-  ['empty list', { faqs: { ms: [], en: [] } }],
+  ['empty list', { articles: { ms: [], en: [] } }],
 ]) {
   const env = makeEnv(opts);
   env.run();

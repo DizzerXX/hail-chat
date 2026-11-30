@@ -5,7 +5,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { environment } from '../../../environments/environment';
-import { Conversation, PublicFaq } from '../../core/api-types';
+import { Conversation, PublicKbArticle } from '../../core/api-types';
 import { AgentApiService } from './agent-api.service';
 
 /**
@@ -243,14 +243,14 @@ export class KbTab {
   protected readonly term = signal('');
   protected readonly categoryId = signal<number | null>(null);
   protected readonly categories = signal<{ id: number; name: string }[]>([]);
-  protected readonly results = signal<PublicFaq[]>([]);
-  protected readonly suggestions = signal<PublicFaq[]>([]);
+  protected readonly results = signal<PublicKbArticle[]>([]);
+  protected readonly suggestions = signal<PublicKbArticle[]>([]);
   protected readonly loaded = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly expanded = signal<string | null>(null);
 
-  protected readonly viewed = computed(() => this.conversation().viewed_faqs ?? []);
-  protected readonly searches = computed(() => this.conversation().faq_searches ?? []);
+  protected readonly viewed = computed(() => this.conversation().viewed_kb_articles ?? []);
+  protected readonly searches = computed(() => this.conversation().kb_searches ?? []);
 
   /** Badge count: articles the visitor read, terms they searched, plus suggestions. */
   readonly hint = computed(
@@ -282,7 +282,7 @@ export class KbTab {
   }
 
   protected documentUrl(uuid: string): string {
-    return `${environment.apiUrl}/api/v1/public/faq-documents/${encodeURIComponent(uuid)}`;
+    return `${environment.apiUrl}/api/v1/public/kb-documents/${encodeURIComponent(uuid)}`;
   }
 
   protected toggle(key: string): void {
@@ -307,7 +307,7 @@ export class KbTab {
     this.fetch();
   }
 
-  protected useArticle(article: PublicFaq): void {
+  protected useArticle(article: PublicKbArticle): void {
     if (!this.canInsert()) {
       return;
     }
@@ -338,7 +338,7 @@ export class KbTab {
   }
 
   private loadSuggestions(uuid: string): void {
-    // Suggestions are a hint: a failure (e.g. no faqs.view) just leaves the section out.
+    // Suggestions are a hint: a failure (e.g. no kb.view) just leaves the section out.
     this.api
       .kbSuggestions(uuid)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -371,9 +371,9 @@ export class KbTab {
           this.loaded.set(true);
           if (search === '' && categoryId === null) {
             const seen = new Map<number, string>();
-            for (const faq of response.data) {
-              if (faq.category && !seen.has(faq.category.id)) {
-                seen.set(faq.category.id, faq.category.name);
+            for (const article of response.data) {
+              if (article.category && !seen.has(article.category.id)) {
+                seen.set(article.category.id, article.category.name);
               }
             }
             this.categories.set([...seen].map(([id, name]) => ({ id, name })));
