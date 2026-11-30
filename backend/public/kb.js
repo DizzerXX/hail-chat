@@ -104,7 +104,7 @@
     .tdkb-drawer{width:100vw}
   }
   @media (prefers-reduced-motion: reduce){
-    .tdkb-drawer,.tdkb-backdrop{transition:none}
+    .tdkb-drawer,.tdkb-drawer.open,.tdkb-backdrop,.tdkb-backdrop.open{transition:none}
   }
   .tdkb-title{font-size:22px;font-weight:800;margin:0 0 14px;line-height:1.15}
   .tdkb-tabs{display:flex;gap:6px;margin:0 0 14px}

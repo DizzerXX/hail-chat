@@ -267,6 +267,7 @@ const questionTexts = (u) => u.items().map(qText);
   const u = ui(env.body.children[0].shadowRoot);
   check(/\.tdkb-drawer\{[^}]*top:0[^}]*right:0[^}]*height:100vh[^}]*width:400px[^}]*translateX\(100%\)[^}]*transition:transform \.2s/.test(u.style.textContent), 'drawer css: full height, 400px, off-screen, 200ms transform slide');
   check(/\.tdkb-drawer\.open\{[^}]*visibility:visible[^}]*visibility 0s/.test(u.style.textContent), 'drawer becomes visible immediately on open so focus() works; delayed visibility only on close');
+  check(/prefers-reduced-motion:\s*reduce\)\s*\{[^{}]*\.tdkb-drawer\.open[^{}]*\.tdkb-backdrop\.open[^{}]*\{[^}]*transition:\s*none/.test(u.style.textContent), 'reduced-motion selector list includes .tdkb-drawer.open and .tdkb-backdrop.open (beats the open rule specificity)');
   check(/prefers-reduced-motion:\s*reduce[\s\S]*?transition:\s*none/.test(u.style.textContent), 'prefers-reduced-motion turns the transition off');
   check(!u.panel.classes.has('open'), 'panel starts closed');
   await u.launcher.fire('click');
