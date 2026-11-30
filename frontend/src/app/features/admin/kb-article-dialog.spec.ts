@@ -19,6 +19,7 @@ interface KbArticleDialogInternals {
   categoryId: number | null;
   slug: string;
   inboxId: number | null;
+  audience: 'customer' | 'agents';
   reviewerNotes: string;
   save: () => Promise<void>;
   categories: () => unknown[];
@@ -39,6 +40,7 @@ const group: KbArticleGroup = {
   category: null,
   slug: 'reset-password',
   inbox_id: null,
+  audience: 'customer',
   reviewer_notes: null,
   translations: {
     ms: {
@@ -134,6 +136,28 @@ describe('KbArticleDialog', () => {
     expect(JSON.stringify(req.request.body)).not.toContain('is_active');
     req.flush({ data: group });
     await saving;
+  });
+
+  it('defaults audience to customer and sends it', async () => {
+    const dialog = await makeDialog(null);
+    const http = TestBed.inject(HttpTestingController);
+
+    expect(dialog.audience).toBe('customer');
+    dialog.forms.ms.question = 'Q?';
+    dialog.forms.ms.answer = 'A.';
+
+    const saving = dialog.save();
+    const create = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles'));
+    expect(create.request.body.audience).toBe('customer');
+    create.flush({ data: group });
+    await saving;
+
+    dialog.audience = 'agents';
+    const again = dialog.save();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/kb/articles'));
+    expect(req.request.body.audience).toBe('agents');
+    req.flush({ data: group });
+    await again;
   });
 
   it('survives a 403 on inboxes: loads categories, keeps the inbox id, saves it unchanged', async () => {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Public;
 
+use App\Enums\KbAudience;
 use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
 use App\Models\KbArticle;
@@ -24,6 +25,7 @@ class KbDocumentController extends Controller
 
         abort_unless(
             $group->currentDocument()->value('id') === $kbDocument->id
+                && $group->audience === KbAudience::Customer->value
                 && KbArticle::approved()->where('translation_group', $group->translation_group)->exists(),
             404,
         );

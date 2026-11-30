@@ -238,7 +238,7 @@ class ConversationController extends Controller
 
         $articles = $first === null
             ? collect()
-            : $matcher->suggest($first->body, $conversation->language, $conversation->inbox);
+            : $matcher->suggest($first->body, $conversation->language, $conversation->inbox, includeAgentsOnly: true);
 
         return KbArticleResource::collection($articles);
     }
@@ -259,7 +259,7 @@ class ConversationController extends Controller
         $search = $validated['search'] ?? null;
 
         $articles = KbArticle::query()
-            ->visibleTo($conversation->inbox)
+            ->visibleTo($conversation->inbox, true)
             ->language($conversation->language)
             ->when(isset($validated['category_id']), fn ($q) => $q->whereHas(
                 'group',
@@ -289,7 +289,7 @@ class ConversationController extends Controller
 
         // Same visibility as the list: fails closed for a null group or an unapproved KB article.
         abort_unless(
-            KbArticle::query()->visibleTo($conversation->inbox)->whereKey($article->id)->exists(),
+            KbArticle::query()->visibleTo($conversation->inbox, true)->whereKey($article->id)->exists(),
             404,
         );
 

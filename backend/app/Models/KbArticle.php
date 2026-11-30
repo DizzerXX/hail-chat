@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\KbArticleStatus;
+use App\Enums\KbAudience;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -57,12 +58,18 @@ class KbArticle extends Model
         return $query->where('status', KbArticleStatus::Approved->value);
     }
 
-    /** Approved articles visible to the inbox; with no inbox, only unscoped groups. */
-    public function scopeVisibleTo(Builder $query, ?Inbox $inbox): Builder
+    /**
+     * Approved articles visible to the inbox; with no inbox, only unscoped groups.
+     * Agents-only groups are excluded unless the caller opts in, so a caller that
+     * forgets the flag fails safe.
+     */
+    public function scopeVisibleTo(Builder $query, ?Inbox $inbox, bool $includeAgentsOnly = false): Builder
     {
         return $query->approved()->whereHas(
             'group',
-            fn ($q) => $inbox ? $q->forInbox($inbox) : $q->whereNull('inbox_id'),
+            fn ($q) => $q
+                ->when($inbox, fn ($g) => $g->forInbox($inbox), fn ($g) => $g->whereNull('inbox_id'))
+                ->when(! $includeAgentsOnly, fn ($g) => $g->where('audience', KbAudience::Customer->value)),
         );
     }
 

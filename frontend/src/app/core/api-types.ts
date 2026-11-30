@@ -95,6 +95,8 @@ export interface PublicKbArticle {
   answer: string;
   slug: string | null;
   category: { id: number; name: string } | null;
+  /** Who the article is for; the agent endpoints include agents-only articles. */
+  audience?: KbAudience;
   /** Current document version of the article, when it has one. */
   document?: { uuid: string; name: string; size: number } | null;
 }
@@ -210,6 +212,8 @@ export interface AgentDirectoryEntry {
   team_ids: number[];
 }
 
+export type KbAudience = 'customer' | 'agents';
+
 export type KbArticleStatus = 'draft' | 'in_review' | 'needs_update' | 'approved';
 
 export interface KbCategory {
@@ -232,6 +236,7 @@ export interface KbArticleGroup {
   category: { id: number; names: { ms?: string; en?: string } } | null;
   slug: string | null;
   inbox_id: number | null;
+  audience: KbAudience;
   reviewer_notes: string | null;
   translations: { ms: KbTranslation | null; en: KbTranslation | null };
   usage_count: number;

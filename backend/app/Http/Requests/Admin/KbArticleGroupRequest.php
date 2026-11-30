@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Enums\KbArticleStatus;
+use App\Enums\KbAudience;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -26,6 +27,7 @@ class KbArticleGroupRequest extends FormRequest
                 Rule::unique('kb_article_groups', 'slug')->ignore($this->route('translationGroup'), 'translation_group'),
             ],
             'inbox_id' => ['nullable', 'integer', Rule::exists('inboxes', 'id')],
+            'audience' => [$this->route('translationGroup') === null ? 'required' : 'sometimes', Rule::enum(KbAudience::class)],
             'reviewer_notes' => ['nullable', 'string', 'max:5000'],
             'translations' => ['required', 'array'],
         ];

@@ -17,6 +17,7 @@ class KbArticleResource extends JsonResource
         return [
             'id' => $this->id,
             'slug' => $this->group?->slug,
+            'audience' => $this->group?->audience,
             'language' => $this->language,
             'question' => $this->question,
             'answer' => $this->answer,

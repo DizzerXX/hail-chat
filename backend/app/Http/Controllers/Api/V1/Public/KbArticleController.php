@@ -15,6 +15,6 @@ class KbArticleController extends Controller
     {
         abort_unless($inbox->is_active, 404);
 
-        return KbArticleResource::collection($articles->list($inbox, $request->query('language')));
+        return KbArticleResource::collection($articles->list($inbox, $request->query('language'), false));
     }
 }

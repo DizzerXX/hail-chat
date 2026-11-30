@@ -14,7 +14,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { firstValueFrom } from 'rxjs';
 import { AppConfigService } from '../../core/app-config.service';
 import { ConfirmService } from '../../core/confirm.service';
-import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus } from '../../core/api-types';
+import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience } from '../../core/api-types';
 import { AdminApiService, KbArticleGroupPayload } from './admin-api.service';
 import { KbPreview } from './kb-preview';
 import { KB_STATUSES } from './kb-status';
@@ -73,6 +73,14 @@ const LANGUAGES = [
           @if (inboxesUnavailable()) {
             <mat-hint>The inbox list is unavailable for this account</mat-hint>
           }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Shown to</mat-label>
+          <mat-select [(ngModel)]="audience" data-testid="audience">
+            <mat-option value="customer">Customers and agents</mat-option>
+            <mat-option value="agents">Agents only</mat-option>
+          </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -155,6 +163,7 @@ const LANGUAGES = [
                 </mat-form-field>
 
                 <app-kb-preview
+                  [audience]="audience"
                   [question]="forms[language.code].question"
                   [answer]="forms[language.code].answer"
                 />
@@ -305,6 +314,7 @@ export class KbArticleDialog implements OnInit {
   protected categoryId: number | null = this.group?.category?.id ?? null;
   protected slug = this.group?.slug ?? '';
   protected inboxId: number | null = this.group?.inbox_id ?? null;
+  protected audience: KbAudience = this.group?.audience ?? 'customer';
   protected reviewerNotes = this.group?.reviewer_notes ?? '';
 
   protected readonly forms: Record<'ms' | 'en', TranslationForm> = {
@@ -526,6 +536,7 @@ export class KbArticleDialog implements OnInit {
     const payload: KbArticleGroupPayload = {
       category_id: this.categoryId,
       inbox_id: this.inboxId,
+      audience: this.audience,
       reviewer_notes: this.reviewerNotes.trim() || null,
       translations: {},
     };

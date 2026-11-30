@@ -17,10 +17,10 @@ class PublicKbService
      *
      * @return Collection<int, KbArticle>
      */
-    public function list(Inbox $inbox, ?string $language = null): Collection
+    public function list(Inbox $inbox, ?string $language, bool $includeAgentsOnly): Collection
     {
         return KbArticle::query()
-            ->visibleTo($inbox)
+            ->visibleTo($inbox, $includeAgentsOnly)
             ->language($this->normalizeLanguage($language))
             ->with('group.category', 'group.currentDocument')
             ->get()

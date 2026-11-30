@@ -11,7 +11,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
-import { KbCategory, KbArticleGroup, KbInbox, KbArticleStatus } from '../../core/api-types';
+import { KbCategory, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience } from '../../core/api-types';
 import { AdminApiService } from './admin-api.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { KbCategoriesDialog } from './kb-categories-dialog';
@@ -68,6 +68,14 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
             }
           </mat-select>
         </mat-form-field>
+        <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+          <mat-label>Shown to</mat-label>
+          <mat-select [(ngModel)]="audience" data-testid="audience-filter" (selectionChange)="reload()">
+            <mat-option [value]="null">Everyone</mat-option>
+            <mat-option value="customer">Customers and agents</mat-option>
+            <mat-option value="agents">Agents only</mat-option>
+          </mat-select>
+        </mat-form-field>
         <button matButton (click)="manageCategories()">Manage categories</button>
         <button matButton="filled" (click)="edit()">
           <mat-icon>add</mat-icon>
@@ -80,6 +88,9 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
           <th mat-header-cell *matHeaderCellDef>Question</th>
           <td mat-cell *matCellDef="let group">
             {{ group.translations.ms?.question || group.translations.en?.question }}
+            @if (group.audience === 'agents') {
+              <mat-chip class="agents-chip" data-testid="agents-only-chip">Agents only</mat-chip>
+            }
           </td>
         </ng-container>
 
@@ -143,6 +154,9 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
     .filter {
       width: 160px;
     }
+    .agents-chip {
+      margin-left: 8px;
+    }
   `,
 })
 export class KbArticles implements OnInit {
@@ -161,6 +175,7 @@ export class KbArticles implements OnInit {
   protected status: KbArticleStatus | null = null;
   protected categoryId: number | null = null;
   protected inboxId: number | null = null;
+  protected audience: KbAudience | null = null;
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.loadCategories(), this.loadInboxes(), this.reload()]);
@@ -229,6 +244,7 @@ export class KbArticles implements OnInit {
         status: this.status ?? undefined,
         category_id: this.categoryId ?? undefined,
         inbox_id: this.inboxId ?? undefined,
+        audience: this.audience ?? undefined,
       }),
     );
     this.groups.set(response.data);

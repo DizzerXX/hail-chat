@@ -88,4 +88,48 @@ describe('KbArticles', () => {
     req.flush({ data: [] });
     await reloading;
   });
+
+  it('shows an Agents only chip on agents rows and filters by audience', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [KbArticles],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideAnimationsAsync()],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(KbArticles);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+
+    const group = (id: string, audience: 'customer' | 'agents') => ({
+      translation_group: id,
+      category: null,
+      slug: id,
+      inbox_id: null,
+      audience,
+      reviewer_notes: null,
+      translations: { ms: { question: id, answer: 'a', keywords: [], status: 'approved' }, en: null },
+      usage_count: 0,
+      updated_at: '2026-07-09T00:00:00Z',
+    });
+
+    http.expectOne((r) => r.url.endsWith('/kb/categories')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/kb/articles/inboxes')).flush({ data: [] });
+    http
+      .expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'))
+      .flush({ data: [group('g-1', 'customer'), group('g-2', 'agents')] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="agents-only-chip"]');
+    expect(chips.length).toBe(1);
+    expect(chips[0].closest('tr')?.textContent).toContain('g-2');
+
+    const component = fixture.componentInstance as unknown as { audience: string | null; reload: () => Promise<void> };
+    component.audience = 'agents';
+    const reloading = component.reload();
+    const req = http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
+    expect(req.request.params.get('audience')).toBe('agents');
+    req.flush({ data: [group('g-2', 'agents')] });
+    await reloading;
+  });
 });

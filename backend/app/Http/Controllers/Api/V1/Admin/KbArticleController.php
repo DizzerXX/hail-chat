@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Contracts\TranslatorInterface;
 use App\Enums\KbArticleStatus;
+use App\Enums\KbAudience;
 use App\Exceptions\TranslationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\KbArticleGroupRequest;
@@ -30,6 +31,7 @@ class KbArticleController extends Controller
             'status' => ['sometimes', Rule::enum(KbArticleStatus::class)],
             'category_id' => ['sometimes', 'integer'],
             'inbox_id' => ['sometimes', 'integer'],
+            'audience' => ['sometimes', Rule::enum(KbAudience::class)],
         ]);
 
         $groups = KbArticle::query()
@@ -48,6 +50,9 @@ class KbArticleController extends Controller
             })
             ->when($validated['inbox_id'] ?? null, function ($query, int $inbox) {
                 $query->whereIn('translation_group', KbArticleGroup::where('inbox_id', $inbox)->select('translation_group'));
+            })
+            ->when($validated['audience'] ?? null, function ($query, string $audience) {
+                $query->whereIn('translation_group', KbArticleGroup::where('audience', $audience)->select('translation_group'));
             })
             // Order by the same value the payload reports: the later of the
             // article's and its group's updated_at, so group-only edits count.
@@ -94,6 +99,7 @@ class KbArticleController extends Controller
                 'slug' => $request->validated('slug') ?: KbArticleGroup::uniqueSlug($this->slugSource($translations)),
                 'category_id' => $request->validated('category_id'),
                 'inbox_id' => $request->validated('inbox_id'),
+                'audience' => $request->validated('audience'),
                 'reviewer_notes' => $request->validated('reviewer_notes'),
             ]);
 
@@ -254,7 +260,7 @@ class KbArticleController extends Controller
         );
 
         $validated = $request->validated();
-        $fields = array_intersect_key($validated, array_flip(['category_id', 'inbox_id', 'reviewer_notes']));
+        $fields = array_intersect_key($validated, array_flip(['category_id', 'inbox_id', 'audience', 'reviewer_notes']));
 
         if (filled($validated['slug'] ?? null)) {
             $fields['slug'] = $validated['slug'];
@@ -334,6 +340,7 @@ class KbArticleController extends Controller
                 'names' => $meta->category->names,
             ],
             'inbox_id' => $meta?->inbox_id,
+            'audience' => $meta?->audience ?? KbAudience::Customer->value,
             'reviewer_notes' => $meta?->reviewer_notes,
             'translations' => collect(config('tdechat.languages'))
                 ->mapWithKeys(function (string $language) use ($articles) {

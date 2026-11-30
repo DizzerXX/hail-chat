@@ -287,4 +287,21 @@ describe('KbTab', () => {
     fixture.detectChanges();
     expect(el(fixture).querySelector('[data-testid="document-link"]')).toBeNull();
   });
+
+  it('tags agents-only articles', async () => {
+    const { fixture, http } = await setup(conversation());
+    http.expectOne((r) => r.url.endsWith('/kb/suggestions')).flush({ data: [] });
+    http.expectOne((r) => r.url.endsWith('/abc/kb/articles')).flush({
+      data: [
+        { ...article(1, 'Public one'), audience: 'customer' },
+        { ...article(2, 'Internal one'), audience: 'agents' },
+      ],
+    });
+    await settle(fixture);
+
+    const rows = Array.from(el(fixture).querySelectorAll('.article'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('[data-testid="agents-only-tag"]')).toBeNull();
+    expect(rows[1].querySelector('[data-testid="agents-only-tag"]')?.textContent).toContain('Agents only');
+  });
 });

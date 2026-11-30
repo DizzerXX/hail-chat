@@ -15,6 +15,7 @@ import {
   KbArticleGroup,
   KbInbox,
   KbArticleStatus,
+  KbAudience,
   KbTranslation,
   LicenseInfo,
   MitelQueue,
@@ -42,6 +43,7 @@ export interface KbArticleGroupPayload {
   category_id?: number | null;
   slug?: string | null;
   inbox_id?: number | null;
+  audience?: KbAudience;
   reviewer_notes?: string | null;
   translations: {
     ms?: Omit<KbTranslation, 'id' | 'usage_count'> | null;
@@ -54,6 +56,7 @@ export interface KbArticleGroupFilters {
   status?: KbArticleStatus;
   category_id?: number;
   inbox_id?: number;
+  audience?: KbAudience;
 }
 
 export type KbCategoryPayload = Pick<KbCategory, 'names' | 'position'>;

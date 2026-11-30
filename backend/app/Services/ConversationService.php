@@ -640,7 +640,7 @@ class ConversationService
         }
 
         $visible = array_flip(
-            KbArticle::query()->visibleTo($conversation->inbox)->whereIn('id', $ids)->pluck('id')->all(),
+            KbArticle::query()->visibleTo($conversation->inbox, false)->whereIn('id', $ids)->pluck('id')->all(),
         );
 
         $at = now();

@@ -110,6 +110,9 @@ import { AgentApiService } from './agent-api.service';
         (click)="toggle(key)"
       >
         {{ article.question }}
+        @if (article.audience === 'agents') {
+          <span class="lang" data-testid="agents-only-tag">Agents only</span>
+        }
         @if (article.language && article.language !== conversation().language) {
           <span class="lang" data-testid="lang-tag">{{ article.language.toUpperCase() }}</span>
         }

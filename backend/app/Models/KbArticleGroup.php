@@ -21,6 +21,7 @@ class KbArticleGroup extends Model
         'category_id',
         'slug',
         'inbox_id',
+        'audience',
         'reviewer_notes',
     ];
 

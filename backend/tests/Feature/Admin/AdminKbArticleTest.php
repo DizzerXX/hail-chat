@@ -30,6 +30,7 @@ class AdminKbArticleTest extends TestCase
     public function test_store_creates_both_language_versions_in_one_group(): void
     {
         $response = $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'translations' => [
                 'ms' => [
                     'question' => 'Bagaimana saya menetapkan semula kata laluan?',
@@ -127,6 +128,7 @@ class AdminKbArticleTest extends TestCase
     public function test_store_defaults_translations_to_draft_and_generates_slug(): void
     {
         $response = $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'translations' => [
                 'en' => ['question' => 'How do I reset my password?', 'answer' => 'Click it.'],
             ],
@@ -143,6 +145,7 @@ class AdminKbArticleTest extends TestCase
         $inbox = Inbox::factory()->create();
 
         $response = $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'category_id' => $category->id,
             'slug' => 'custom-slug',
             'inbox_id' => $inbox->id,
@@ -344,6 +347,7 @@ class AdminKbArticleTest extends TestCase
         $slug = KbArticleGroup::where('translation_group', $existing->translation_group)->value('slug');
 
         $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'slug' => $slug,
             'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
         ])->assertUnprocessable()->assertJsonValidationErrors('slug');
@@ -364,6 +368,7 @@ class AdminKbArticleTest extends TestCase
     public function test_slug_must_be_url_safe(): void
     {
         $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'slug' => 'not a slug!',
             'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
         ])->assertUnprocessable()->assertJsonValidationErrors('slug');
@@ -381,6 +386,7 @@ class AdminKbArticleTest extends TestCase
         $this->assertDatabaseCount('kb_articles', 0);
 
         $this->postJson('/api/v1/admin/kb/articles', [
+            'audience' => 'customer',
             'slug' => $slug,
             'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
         ])->assertCreated()->assertJsonPath('data.slug', $slug);

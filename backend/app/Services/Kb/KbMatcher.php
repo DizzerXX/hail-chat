@@ -25,7 +25,7 @@ class KbMatcher
      */
     public function match(string $query, string $language, ?Conversation $conversation = null): ?KbArticle
     {
-        $best = $this->rankedWithFallback($query, $language, $conversation?->inbox)->first();
+        $best = $this->rankedWithFallback($query, $language, $conversation?->inbox, false)->first();
 
         KbQuery::create([
             'conversation_id' => $conversation?->id,
@@ -56,9 +56,9 @@ class KbMatcher
      *
      * @return Collection<int, KbArticle>
      */
-    public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3): Collection
+    public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3, bool $includeAgentsOnly = true): Collection
     {
-        return $this->rankedWithFallback($query, $language, $inbox)
+        return $this->rankedWithFallback($query, $language, $inbox, $includeAgentsOnly)
             ->take($limit)
             ->each(fn (KbArticle $article) => $article->loadMissing('group.category', 'group.currentDocument'))
             ->values();
@@ -69,10 +69,10 @@ class KbMatcher
      *
      * @return Collection<int, KbArticle>
      */
-    private function rankedWithFallback(string $query, string $language, ?Inbox $inbox): Collection
+    private function rankedWithFallback(string $query, string $language, ?Inbox $inbox, bool $includeAgentsOnly): Collection
     {
         foreach (array_unique([$language, config('tdechat.fallback_language')]) as $candidateLanguage) {
-            $ranked = $this->ranked($query, $candidateLanguage, $inbox);
+            $ranked = $this->ranked($query, $candidateLanguage, $inbox, $includeAgentsOnly);
 
             if ($ranked->isNotEmpty()) {
                 return $ranked;
@@ -88,7 +88,7 @@ class KbMatcher
      *
      * @return Collection<int, KbArticle>
      */
-    private function ranked(string $query, string $language, ?Inbox $inbox): Collection
+    private function ranked(string $query, string $language, ?Inbox $inbox, bool $includeAgentsOnly): Collection
     {
         $tokens = $this->tokenize($query);
 
@@ -97,7 +97,7 @@ class KbMatcher
         }
 
         return KbArticle::query()
-            ->visibleTo($inbox)
+            ->visibleTo($inbox, $includeAgentsOnly)
             ->language($language)
             ->get()
             ->map(fn (KbArticle $article) => ['article' => $article, 'score' => $this->score($article, $tokens)])
