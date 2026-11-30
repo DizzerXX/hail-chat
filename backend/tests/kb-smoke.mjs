@@ -27,6 +27,8 @@ class FakeNode {
     this.classes = new Set();
     this.attrs = {};
     this.scrolled = 0;
+    this.clicks = 0;
+    this.parent = null;
     this.classList = {
       add: (c) => this.classes.add(c),
       remove: (c) => this.classes.delete(c),
@@ -44,6 +46,7 @@ class FakeNode {
   }
 
   appendChild(node) {
+    node.parent = this;
     this.children.push(node);
     return node;
   }
@@ -78,7 +81,17 @@ class FakeNode {
     this.scrolled++;
   }
 
-  focus() {}
+  focus() {
+    FakeNode.active = this;
+  }
+
+  click() {
+    this.clicks++;
+  }
+
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+  }
 
   fire(type, event = {}) {
     return Promise.all((this.handlers[type] || []).map((h) => h({ key: '', preventDefault() {}, ...event })));
@@ -114,13 +127,24 @@ const EN = [
   { id: 5, language: 'en', question: 'Is it free?', answer: 'Yes.', slug: 'free', category: null, document: null },
 ];
 
-function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en: EN }, status = 200, nonJson = false, networkDown = false, withTarget = true, tdechat = undefined } = {}) {
+function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en: EN }, status = 200, docStatus = 200, nonJson = false, networkDown = false, withTarget = true, tdechat = undefined } = {}) {
   const body = new FakeNode('body');
   const windowNode = new FakeNode('window');
   const target = new FakeNode('div');
   const warnings = [];
   const fetches = [];
   const opened = [];
+  const calls = []; // every fetch: { url, init }
+  const blobUrls = { created: [], revoked: [] };
+  class FakeURL extends URL {
+    static createObjectURL(blob) {
+      blobUrls.created.push(blob);
+      return 'blob:fake/1';
+    }
+    static revokeObjectURL(url) {
+      blobUrls.revoked.push(url);
+    }
+  }
 
   const dataset = { inbox: 'support', ...attrs };
   const sandbox = {
@@ -140,9 +164,13 @@ function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en
     },
     location: { hash },
     window: windowNode,
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       fetches.push(String(url));
+      calls.push({ url: String(url), init });
       if (networkDown) throw new Error('network down');
+      if (String(url).includes('/kb-documents/')) {
+        return { ok: docStatus >= 200 && docStatus < 300, status: docStatus, blob: async () => ({ fakeBlob: true }) };
+      }
       const lang = (String(url).match(/language=([a-z]+)/) || [])[1];
       return {
         ok: status >= 200 && status < 300,
@@ -153,7 +181,8 @@ function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en
         },
       };
     },
-    URL,
+    URL: FakeURL,
+    setTimeout: (fn) => setImmediate(fn),
     JSON,
     Promise,
     encodeURIComponent,
@@ -166,7 +195,7 @@ function makeEnv({ attrs = {}, inline = true, hash = '', articles = { ms: MS, en
 
   vm.createContext(sandbox);
   const run = () => vm.runInContext(source, sandbox, { filename: 'kb.js' });
-  return { sandbox, body, windowNode, target, warnings, fetches, opened, run, dataset };
+  return { sandbox, body, windowNode, target, warnings, fetches, calls, blobUrls, opened, run, dataset };
 }
 
 // Pull the interesting nodes out of a shadow root.
@@ -175,6 +204,8 @@ function ui(root) {
     root,
     panel: one(root, 'tdkb-panel'),
     launcher: one(root, 'tdkb-launcher'),
+    backdrop: one(root, 'tdkb-backdrop'),
+    close: one(root, 'tdkb-close'),
     title: one(root, 'tdkb-title'),
     tabs: all(root, 'tdkb-tab'),
     search: one(root, 'tdkb-search'),
@@ -208,7 +239,7 @@ const questionTexts = (u) => u.items().map(qText);
   check(u.help === undefined || u.help.hidden === true, 'help button hidden with no chat widget and no chat url');
 }
 
-// ---------- scenario 2: launcher mode ----------
+// ---------- scenario 2: launcher drawer ----------
 {
   const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
   env.run();
@@ -217,12 +248,50 @@ const questionTexts = (u) => u.items().map(qText);
   const host = env.body.children[0];
   check(host.shadowMode === 'open' && /position:\s*fixed/.test(host.style.cssText || ''), 'launcher container is fixed-position with an open shadow root');
   const u = ui(host.shadowRoot);
-  check(u.launcher.attrs['aria-label'] === 'Pusat Bantuan' && u.launcher.attrs['aria-expanded'] === 'false', 'launcher button has aria-label and aria-expanded=false');
+  check(u.launcher.tag === 'button' && textOf(u.launcher) === 'Help', 'launcher renders right-middle vertical tab with data-label (default Help)');
+  check(/\.tdkb-launcher\{[^}]*right:0[^}]*top:50%[^}]*translateY\(-50%\)[^}]*writing-mode:vertical-rl/.test(u.style.textContent), 'tab css: right edge, vertically centred, rotated text');
+  check(u.launcher.attrs['aria-expanded'] === 'false' && u.launcher.attrs['aria-controls'] === u.panel.attrs.id && !!u.panel.attrs.id, 'tab is a button with aria-expanded=false and aria-controls the panel');
+  check(u.panel.attrs.role === 'dialog' && u.panel.attrs['aria-modal'] === 'true' && u.panel.attrs['aria-label'] === 'Pusat Bantuan', 'panel is a modal dialog with an aria-label');
+  check(!/tdkb-beside|data-position|\.tdkb-side-/.test(u.style.textContent) && !u.panel.classes.has('tdkb-beside'), 'round button and beside-bubble geometry are gone');
+}
+{
+  const env = makeEnv({ attrs: { mode: 'launcher', label: 'Bantuan' }, inline: false });
+  env.run();
+  await settle();
+  check(textOf(ui(env.body.children[0].shadowRoot).launcher) === 'Bantuan', 'data-label sets the tab text');
+}
+{
+  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
+  env.run();
+  await settle();
+  const u = ui(env.body.children[0].shadowRoot);
+  check(/\.tdkb-drawer\{[^}]*top:0[^}]*right:0[^}]*height:100vh[^}]*width:400px[^}]*translateX\(100%\)[^}]*transition:transform \.2s/.test(u.style.textContent), 'drawer css: full height, 400px, off-screen, 200ms transform slide');
+  check(/prefers-reduced-motion:\s*reduce[\s\S]*?transition:\s*none/.test(u.style.textContent), 'prefers-reduced-motion turns the transition off');
   check(!u.panel.classes.has('open'), 'panel starts closed');
   await u.launcher.fire('click');
-  check(u.panel.classes.has('open') && u.launcher.attrs['aria-expanded'] === 'true', 'launcher click opens the panel');
+  check(u.panel.classes.has('open') && u.launcher.attrs['aria-expanded'] === 'true', 'tab opens full-height drawer');
+  check(FakeNode.active === u.panel && u.panel.attrs.tabindex === '-1', 'focus moves to the panel on open');
+  check(!!u.close && u.close.tag === 'button' && !!u.close.attrs['aria-label'], 'header has a labelled close button');
+  await env.windowNode.fire('keydown', { key: 'a' });
+  check(u.panel.classes.has('open'), 'other keys do not close it');
+  await env.windowNode.fire('keydown', { key: 'Escape' });
+  check(!u.panel.classes.has('open') && u.launcher.attrs['aria-expanded'] === 'false', 'esc closes it');
+  check(FakeNode.active === u.launcher, 'focus returns to the tab on close');
   await u.launcher.fire('click');
-  check(!u.panel.classes.has('open') && u.launcher.attrs['aria-expanded'] === 'false', 'second click closes it');
+  await u.backdrop.fire('click');
+  check(!u.panel.classes.has('open'), 'backdrop click closes it');
+  await u.launcher.fire('click');
+  FakeNode.active = null;
+  await u.close.fire('click');
+  check(!u.panel.classes.has('open') && FakeNode.active === u.launcher, 'close button closes it and refocuses the tab');
+  check(/\.tdkb-backdrop/.test(u.style.textContent) && u.backdrop.hidden === true, 'backdrop is hidden while closed');
+}
+{
+  const env = makeEnv({ attrs: { mode: 'launcher' }, inline: false });
+  env.run();
+  await settle();
+  const u = ui(env.body.children[0].shadowRoot);
+  check(/@media\s*\(max-width:\s*479px\)[\s\S]*?\.tdkb-drawer\s*\{[^}]*width:\s*100vw/.test(u.style.textContent), 'drawer is full width under 480px');
 }
 
 // ---------- scenario 3: search and chips combine ----------
@@ -514,60 +583,91 @@ for (const [label, opts] of [
   check(u.panel.classes.has('open'), 'unknown slug leaves the panel as it was');
 }
 
-// ---------- scenario 12: launcher position; sits beside the chat bubble ----------
+// ---------- scenario 12: access key ----------
+const KEYED = [
+  { id: 1, language: 'ms', question: 'Awam', answer: 'x', slug: 'awam', audience: 'customer', category: null, document: null },
+  { id: 2, language: 'ms', question: 'Dalaman', answer: 'y', slug: 'dalam', audience: 'agents', category: null, document: { uuid: 'doc-uuid-9', name: 'Rahsia.pdf', size: 10 } },
+];
 {
-  const css = (host, prop) => Number((new RegExp('(?:^|;)' + prop + ':\\s*(\\d+)px').exec(host.style.cssText) || [])[1]);
-  const launcher = (attrs, tdechat) => makeEnv({ attrs: { mode: 'launcher', ...attrs }, inline: false, tdechat });
-  {
-    const env = launcher({ position: 'left' }, { open() {} });
-    env.run();
+  const env = makeEnv({ attrs: { key: 'kbk_secret123' }, articles: { ms: KEYED, en: [] } });
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  const list = env.calls.filter((c) => c.url.includes('/kb-articles'));
+  check(list.length === 1 && list[0].init && list[0].init.headers['X-KB-Key'] === 'kbk_secret123', 'data-key is sent as X-KB-Key header');
+  check(env.calls.every((c) => !c.url.includes('kbk_secret123')), 'the key is never in a URL');
+  check(textOf(u.items()[1]).includes('Agents only') && !textOf(u.items()[0]).includes('Agents only'), 'agents-only tag shows only on agents articles when keyed');
+
+  // keyed download
+  const row = all(u.items()[1], 'tdkb-doc')[0];
+  const control = row.children[0];
+  check(control.tag === 'button' && control.textContent === 'Rahsia.pdf' && control.href === undefined && JSON.stringify(control.attrs).indexOf('kbk_secret123') === -1, 'keyed document control is a button with no href and no key in attributes');
+  const before = env.calls.length;
+  const bodyBefore = env.body.children.length;
+  await control.fire('click');
+  await settle();
+  const dl = env.calls.slice(before);
+  check(dl.length === 1 && dl[0].url === 'http://kb.example:8010/api/v1/public/kb-documents/doc-uuid-9' && dl[0].init.headers['X-KB-Key'] === 'kbk_secret123', 'keyed document download uses fetch not href with key');
+  check(env.blobUrls.created.length === 1 && env.blobUrls.created[0].fakeBlob === true, 'the response Blob becomes an object URL');
+  check(env.blobUrls.revoked.length === 1 && env.blobUrls.revoked[0] === 'blob:fake/1', 'the object URL is revoked afterwards');
+  check(env.body.children.length === bodyBefore, 'the temporary anchor is removed again');
+}
+{
+  // temporary anchor details
+  const env = makeEnv({ attrs: { key: 'kbk_secret123' }, articles: { ms: KEYED, en: [] } });
+  const made = [];
+  const realCreate = env.sandbox.document.createElement;
+  env.sandbox.document.createElement = (tag) => {
+    const n = realCreate(tag);
+    if (tag === 'a') made.push(n);
+    return n;
+  };
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  const noDocAnchors = made.length;
+  await all(u.items()[1], 'tdkb-doc')[0].children[0].fire('click');
+  await settle();
+  const tmp = made[made.length - 1];
+  check(made.length === noDocAnchors + 1 && tmp.download === 'Rahsia.pdf' && tmp.href === 'blob:fake/1' && tmp.clicks === 1, 'download uses a temporary anchor with download=name and the blob url, clicked once');
+}
+{
+  // no key: plain public href, and no header
+  const env = makeEnv({ articles: { ms: KEYED, en: [] } });
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  const link = all(u.items()[1], 'tdkb-doc')[0].children[0];
+  check(link.tag === 'a' && link.href === 'http://kb.example:8010/api/v1/public/kb-documents/doc-uuid-9', 'without a key the document stays a plain public link');
+  check(env.calls.every((c) => !c.init || !c.init.headers), 'without a key no headers are sent');
+  check(!textOf(u.items()[1]).includes('Agents only'), 'no agents tag without a key');
+}
+{
+  // 401 on list
+  const env = makeEnv({ attrs: { key: 'bad', language: 'en' }, status: 401 });
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  const lines = u.unavailable();
+  check(lines.length === 1 && lines[0].textContent === 'This knowledge base key is not valid for this site.', '401 shows key error line');
+  check(env.warnings.every((w) => !w.startsWith('ERROR')) && u.items().length === 0, '401 does not throw');
+}
+{
+  // 401 on a keyed download
+  const env = makeEnv({ attrs: { key: 'revoked' }, articles: { ms: KEYED, en: [] }, docStatus: 401 });
+  env.run();
+  await settle();
+  const u = ui(env.target.shadowRoot);
+  let threw = false;
+  try {
+    await all(u.items()[1], 'tdkb-doc')[0].children[0].fire('click');
     await settle();
-    const host = env.body.children[0];
-    check(/left:\s*20px/.test(host.style.cssText) && !/right:/.test(host.style.cssText), 'data-position=left puts the launcher on the left');
-    check(css(host, 'left') === 20 && css(host, 'bottom') === 20, 'left side needs no offset even with the chat widget present');
-    check(ui(host.shadowRoot).panel.classes.has('tdkb-side-left'), 'the panel follows the launcher side');
+  } catch (e) {
+    threw = true;
   }
-  {
-    const env = launcher({}, { open() {} });
-    env.run();
-    await settle();
-    const host = env.body.children[0];
-    check(css(host, 'right') === 88 && css(host, 'bottom') === 20, 'TDEChat present at init: launcher sits beside the bubble (same bottom, 88px in)');
-  }
-  {
-    const env = launcher({});
-    env.run();
-    await settle();
-    const host = env.body.children[0];
-    check(css(host, 'right') === 20 && css(host, 'bottom') === 20, 'without the chat widget the launcher stays at the corner');
-    check(!ui(host.shadowRoot).panel.classes.has('tdkb-beside'), 'no beside class without the chat widget');
-    env.sandbox.window.TDEChat = { open() {} };
-    await env.windowNode.fire('load');
-    check(css(host, 'right') === 88, 'TDEChat appearing before load is picked up on load');
-  }
-  {
-    // widget.js injected after load: only tdechat:ready tells us.
-    const env = launcher({});
-    env.run();
-    await settle();
-    const host = env.body.children[0];
-    await env.windowNode.fire('load');
-    check(css(host, 'right') === 20, 'after load, still no chat widget');
-    env.sandbox.window.TDEChat = { open() {} };
-    await env.windowNode.fire('tdechat:ready');
-    check(css(host, 'right') === 88 && css(host, 'bottom') === 20, 'tdechat:ready after load applies the layout without opening the panel');
-    check(ui(host.shadowRoot).panel.classes.has('tdkb-beside') && /\.tdkb-side-right\.tdkb-beside\{right:-68px\}/.test(ui(host.shadowRoot).style.textContent), 'beside the bubble the panel is shifted right:-68px so it stays on-screen');
-    check(!ui(host.shadowRoot).panel.classes.has('open'), 'the panel stayed closed');
-  }
-  {
-    const env = launcher({});
-    env.run();
-    await settle();
-    const host = env.body.children[0];
-    env.sandbox.window.TDEChat = { open() {} };
-    await ui(host.shadowRoot).launcher.fire('click');
-    check(css(host, 'right') === 88, 'opening the panel re-applies the offset');
-  }
+  const err = one(u.items()[1], 'tdkb-doc-error');
+  check(!threw && err && err.textContent === 'This knowledge base key is not valid for this site.' && err.attrs.role === 'alert', '401 on a keyed download shows the key error inline');
+  check(env.blobUrls.created.length === 0, 'no blob is made for a failed download');
 }
 
 console.log(failures === 0 ? '\nKB SMOKE: ALL PASS' : `\nKB SMOKE: ${failures} FAILURE(S)`);

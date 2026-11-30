@@ -35,7 +35,7 @@
     <div class="card">
       <h2>1. Inline mode</h2>
       <p class="hint">Renders into the element marked <code>data-tdechat-kb</code>. The help button opens
-        <code>data-chat-url</code> until the chat widget is on the page (section 3).
+        <code>data-chat-url</code> until the chat widget is on the page (section 4).
         Deep link: <a href="#kb-reset-password">#kb-reset-password</a> (use a real article slug).</p>
       <div data-tdechat-kb></div>
       <script src="http://127.0.0.1:8010/kb.js"
@@ -47,10 +47,10 @@
     </div>
 
     <div class="card">
-      <h2>2. Launcher mode</h2>
-      <p class="hint">The round <strong>?</strong> button in the bottom-right corner opens the same
-        knowledge base in a floating panel. Once the chat widget is loaded (section 3) it moves beside the chat bubble.
-        Add <code>data-position="left"</code> to put it on the left instead.</p>
+      <h2>2. Drawer launcher</h2>
+      <p class="hint">The vertical <strong>Help</strong> tab on the right edge opens the knowledge base in a
+        full-height drawer (Esc or a click outside closes it). It sits mid-height, clear of the chat bubble.
+        Public mode: customer articles only.</p>
       <script src="http://127.0.0.1:8010/kb.js"
               data-api="http://127.0.0.1:8010"
               data-inbox="website"
@@ -59,7 +59,21 @@
     </div>
 
     <div class="card">
-      <h2>3. Alongside the chat widget</h2>
+      <h2>3. Keyed drawer (CRM)</h2>
+      <p class="hint">Same drawer with an access key: also shows "Agents only" articles. Replace the
+        placeholder with a key created in the admin and allow this page's origin. Only use keys on pages
+        behind a login. A bad key shows an error line instead of articles.</p>
+      <script src="http://127.0.0.1:8010/kb.js"
+              data-api="http://127.0.0.1:8010"
+              data-inbox="website"
+              data-mode="launcher"
+              data-label="Agent KB"
+              data-key="PASTE-ACCESS-KEY-HERE"
+              data-language="en"></script>
+    </div>
+
+    <div class="card">
+      <h2>4. Alongside the chat widget</h2>
       <p class="hint">Loads <code>widget.js</code> after the knowledge bases above. From then on the
         "Still need help?" buttons call <code>TDEChat.open()</code> and open the chat panel instead of
         the link (the check happens at click time, so load order does not matter).</p>

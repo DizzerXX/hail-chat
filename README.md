@@ -215,7 +215,7 @@ self-service role.
 
 [backend/public/kb.js](backend/public/kb.js) is a read-only help centre for **any other website**:
 browse, search, filter by category, switch BM/EN and download documents. It lists the inbox's
-approved FAQs (`GET /api/v1/public/inboxes/{slug}/kb-articles`) and needs no other setup. Standalone,
+approved articles (`GET /api/v1/public/inboxes/{slug}/kb-articles`) and needs no other setup. Standalone,
 no build step; everything renders in a shadow root, so the host page's CSS cannot restyle it.
 
 ```html
@@ -228,8 +228,9 @@ no build step; everything renders in a shadow root, so the host page's CSS canno
 | `data-inbox` | (required) | Inbox slug whose FAQs are shown |
 | `data-language` | `ms` | Starting language, `ms` or `en` (the tabs switch it) |
 | `data-api` | the script's own origin | API base URL |
-| `data-mode` | `inline` | `inline` renders into the target; `launcher` adds a floating button and panel |
-| `data-position` | `right` | `right` or `left`: side of the screen for the launcher and its panel (launcher mode) |
+| `data-mode` | `inline` | `inline` renders into the target; `launcher` adds a vertical tab on the right edge that opens a drawer |
+| `data-label` | `Help` | Text on the drawer tab (launcher mode) |
+| `data-key` | none | Access key, sent as the `X-KB-Key` header on every API call (see below) |
 | `data-target` | `[data-tdechat-kb]` | CSS selector of the element to render into (inline mode only; a missing target logs one `console.warn` and renders nothing) |
 | `data-chat-url` | none | http(s) link the "Still need help?" button opens when the chat widget is not on the page |
 | `data-accent` | `#2a78d6` | Accent colour; only `#hex`, `rgb(...)` and `hsl(...)` are accepted |
@@ -239,10 +240,36 @@ page (it is checked at click time, so load order does not matter), otherwise ope
 in a new tab, and is hidden if neither exists. A link like `https://site.example/help#kb-<slug>`
 opens and scrolls to that article (opening the panel first in launcher mode). If the inbox is
 unknown or has no articles the widget shows "Help articles are unavailable right now." and never
-throws to the host page. In launcher mode on the right, when `widget.js` is on the page the launcher automatically moves beside
-the chat bubble (same bottom, 88px in from the edge, so it never covers the chat panel). It reacts to
-the chat widget loading at any time (init, window `load`, or the `tdechat:ready` event `widget.js`
-fires); use `data-position="left"` to put it on the other side instead. A demo ships at `/kb-demo.html`.
+throws to the host page. A demo ships at `/kb-demo.html`.
+
+**Drawer (launcher mode).** A vertical tab, labelled by `data-label`, sits on the right edge at
+mid-height (clear of the chat bubble, which is bottom-right). Click, Enter or Space opens a
+full-height 400px panel that slides in from the right (full screen below 480px wide; no animation
+under `prefers-reduced-motion`). Esc, the close button or a click on the backdrop closes it. Focus
+moves into the panel on open and back to the tab on close. **`data-position` was removed** along
+with the round button and the move-beside-the-chat-bubble behaviour: remove the attribute, it is
+ignored. The "Still need help?" button still calls `TDEChat.open()` and notices a chat widget that
+loads late (the `tdechat:ready` event).
+
+**Access key (CRM use).** Without a key, `kb.js` only shows `customer` articles. An admin creates a
+key under the Knowledge Base access keys (`POST /api/v1/admin/kb/access-keys`) with a name and
+allowed origins; the plain key is shown once and only its hash is stored. Put it on the script tag
+of a page that agents use, for example inside the CRM:
+
+```html
+<script src="https://tdechat.example.com/kb.js" data-inbox="website" data-mode="launcher"
+        data-label="Knowledge Base" data-key="PASTE-KEY-HERE"></script>
+```
+
+With a valid key and an allowed `Origin`, the list also includes `agents` articles (tagged
+"Agents only") and their documents. Keyed documents are fetched with the header and saved through a
+Blob, so the key is never in a URL or link. A missing, revoked or wrong-origin key gets a 401 and
+the widget shows "This knowledge base key is not valid for this site."; it never falls back to
+the public list.
+
+Security note: the key sits in the page source, so anyone who can view the CRM page can read it.
+Use it only on pages behind a login. The allowed-origins check only limits browsers; a script or
+`curl` can send any `Origin`, so treat the key as a secret and revoke it if it leaks.
 
 Document notes:
 
