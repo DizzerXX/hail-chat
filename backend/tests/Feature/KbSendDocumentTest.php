@@ -212,4 +212,42 @@ class KbSendDocumentTest extends TestCase
         $this->assertStringStartsWith('inline;', $response->headers->get('Content-Disposition'));
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
     }
+
+    public function test_failed_copy_creates_no_message_or_attachment_and_keeps_usage_count(): void
+    {
+        $article = KbArticle::factory()->create();
+        $this->withDocument($article);
+        $me = $this->makeAgent();
+        $conversation = $this->conversationFor($me);
+
+        // A real local disk whose root is an existing file: no directory can be created under it.
+        $blocker = tempnam(sys_get_temp_dir(), 'kbblock');
+        config(['filesystems.disks.broken' => ['driver' => 'local', 'root' => $blocker, 'throw' => false], 'attachments.disk' => 'broken']);
+        Sanctum::actingAs($me->user);
+
+        try {
+            $this->postJson($this->url($conversation, $article))->assertStatus(500);
+        } finally {
+            @unlink($blocker);
+        }
+
+        $this->assertSame(0, $conversation->messages()->count());
+        $this->assertSame(0, \App\Models\Attachment::count());
+        $this->assertSame(0, $article->fresh()->usage_count);
+    }
+
+    public function test_pdf_attachment_stays_inline(): void
+    {
+        $article = KbArticle::factory()->create();
+        $this->withDocument($article, 'doc.pdf', 'application/pdf');
+        $me = $this->makeAgent();
+        $conversation = $this->conversationFor($me);
+        Sanctum::actingAs($me->user);
+        $this->postJson($this->url($conversation, $article))->assertCreated();
+        $attachment = $conversation->messages()->first()->attachments()->first();
+
+        $response = $this->get("/api/v1/public/attachments/{$attachment->uuid}")->assertOk();
+        $this->assertStringStartsWith('inline;', $response->headers->get('Content-Disposition'));
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
 }

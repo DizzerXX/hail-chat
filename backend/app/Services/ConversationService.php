@@ -152,11 +152,14 @@ class ConversationService
         $extension = pathinfo($document->name, PATHINFO_EXTENSION) ?: pathinfo($document->path, PATHINFO_EXTENSION);
         $path = 'attachments/'.$conversation->uuid.'/'.Str::uuid().($extension !== '' ? '.'.strtolower($extension) : '');
 
+        // Disks are configured with throw=false, so a failed read or write must be
+        // checked here, before any message or attachment row exists.
         $stream = $source->readStream($document->path);
-        Storage::disk($disk)->put($path, $stream);
+        $copied = $stream !== null && Storage::disk($disk)->put($path, $stream);
         if (is_resource($stream)) {
             fclose($stream);
         }
+        abort_unless($copied, 500, 'Could not copy the document.');
 
         return $this->appendMessage($conversation, SenderType::Agent, '', $agent, null, [], true, [[
             'disk' => $disk,
