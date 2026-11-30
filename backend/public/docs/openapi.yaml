@@ -2310,7 +2310,7 @@ components:
               date: { type: string, format: date }
               count: { type: integer }
         avg_handle_seconds: { type: [number, 'null'] }
-        faq:
+        kb:
           type: object
           properties:
             queries: { type: integer }
