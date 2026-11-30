@@ -1283,7 +1283,7 @@ paths:
       summary: Create a Knowledge Base article group (one or both languages)
       operationId: adminCreateKbArticleGroup
       security: [{ bearerAuth: [] }]
-      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupBody' }
+      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupCreateBody' }
       responses:
         '201':
           description: Created
@@ -1329,7 +1329,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: translationGroup, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupBody' }
+      requestBody: { $ref: '#/components/requestBodies/KbArticleGroupUpdateBody' }
       responses:
         '200': { description: Updated group }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1894,28 +1894,24 @@ components:
                   ms: { type: string, maxLength: 80 }
                   en: { type: string, maxLength: 80 }
               position: { type: integer, minimum: 0, default: 0 }
-    KbArticleGroupBody:
+    KbArticleGroupCreateBody:
       required: true
       content:
         application/json:
           schema:
-            type: object
-            required: [translations, audience]
-            properties:
-              category_id: { type: [integer, 'null'] }
-              slug:
-                type: [string, 'null']
-                maxLength: 120
-                description: 'Letters, numbers, dashes and underscores; unique. Generated from the en (else ms) question when omitted on create; unchanged when omitted on update.'
-              inbox_id: { type: [integer, 'null'], description: 'Scope to one inbox; null means every inbox.' }
-              audience: { type: string, enum: [customer, agents], description: 'customer = shown to customers and agents; agents = agents only. Required on create; optional on update (unchanged when omitted).' }
-              reviewer_notes: { type: [string, 'null'], maxLength: 5000 }
-              translations:
-                type: object
-                description: 'Keys: ms / en. An object upserts that language; null removes it (update only).'
-                properties:
-                  ms: { $ref: '#/components/schemas/KbTranslationInput' }
-                  en: { $ref: '#/components/schemas/KbTranslationInput' }
+            allOf:
+              - $ref: '#/components/schemas/KbArticleGroupInput'
+              - type: object
+                required: [translations, audience]
+    KbArticleGroupUpdateBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/KbArticleGroupInput'
+              - type: object
+                required: [translations]
     WebhookBody:
       required: true
       content:
@@ -2152,6 +2148,23 @@ components:
         names: { type: object, additionalProperties: { type: string } }
         position: { type: integer }
 
+    KbArticleGroupInput:
+      type: object
+      properties:
+        category_id: { type: [integer, 'null'] }
+        slug:
+          type: [string, 'null']
+          maxLength: 120
+          description: 'Letters, numbers, dashes and underscores; unique. Generated from the en (else ms) question when omitted on create; unchanged when omitted on update.'
+        inbox_id: { type: [integer, 'null'], description: 'Scope to one inbox; null means every inbox.' }
+        audience: { type: string, enum: [customer, agents], description: 'customer = shown to customers and agents; agents = agents only. Required on create; on update, omit to leave it unchanged.' }
+        reviewer_notes: { type: [string, 'null'], maxLength: 5000 }
+        translations:
+          type: object
+          description: 'Keys: ms / en. An object upserts that language; null removes it (update only).'
+          properties:
+            ms: { $ref: '#/components/schemas/KbTranslationInput' }
+            en: { $ref: '#/components/schemas/KbTranslationInput' }
     KbArticleGroup:
       type: object
       properties:
