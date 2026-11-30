@@ -93,7 +93,7 @@
   .tdkb-drawer{position:fixed;top:0;right:0;height:100vh;width:400px;max-width:100vw;border-radius:0;
     box-shadow:-8px 0 32px rgba(0,0,0,.28);transform:translateX(100%);visibility:hidden;
     transition:transform .2s ease,visibility .2s}
-  .tdkb-drawer.open{transform:translateX(0);visibility:visible}
+  .tdkb-drawer.open{transform:translateX(0);visibility:visible;transition:transform .2s ease,visibility 0s}
   .tdkb-drawer:focus{outline:none}
   .tdkb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
   .tdkb-head .tdkb-title{flex:1}
@@ -271,7 +271,7 @@
                 });
                 wrap.append(refs.backdrop, refs.launcher, panel);
                 window.addEventListener('keydown', function (e) {
-                    if (panelOpen && e && e.key === 'Escape') setOpen(false);
+                    if (panelOpen && e && e.key === 'Escape' && !e.defaultPrevented) setOpen(false);
                 });
             } else {
                 wrap.appendChild(panel);
