@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class KbArticleController extends Controller
 {
@@ -171,7 +172,14 @@ class KbArticleController extends Controller
             'A translation to this language is already in progress.',
         );
 
-        TranslateKbArticle::dispatch($translationGroup, $validated['source'], $validated['target']);
+        try {
+            TranslateKbArticle::dispatch($translationGroup, $validated['source'], $validated['target']);
+        } catch (Throwable $exception) {
+            // Nothing will run, so do not leave the language stuck as queued.
+            KbArticleGroup::clearQueued($translationGroup, $validated['target']);
+
+            throw $exception;
+        }
 
         return response()->json(['data' => $this->freshGroup($translationGroup)], 202);
     }

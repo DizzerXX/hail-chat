@@ -1413,7 +1413,7 @@ paths:
         and saves the target version as `in_review`, overwriting it unless it is `approved`, then
         removes the `pending_translations` entry. If the translator fails, a translated field is
         empty or too long, the target became approved meanwhile, or the job times out, the entry
-        becomes `{status: failed, error}` and nothing is written. A failed entry may be retried by
+        becomes `{status: failed, error}` and nothing is written. A failed entry, or a queued entry older than 300 s, may be retried by
         calling this endpoint again. Poll `GET /admin/kb/articles` to follow progress.
       operationId: adminTranslateKbArticleGroup
       security: [{ bearerAuth: [] }]
@@ -2336,6 +2336,7 @@ components:
             required: [status]
             properties:
               status: { type: string, enum: [queued, failed] }
+              queued_at: { type: integer, description: Unix time the job was queued; present when `status` is `queued`. A queued entry older than 300 s is stale and may be re-queued. }
               error: { type: string, description: Present when `status` is `failed` }
         translations:
           type: object

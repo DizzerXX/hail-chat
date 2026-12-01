@@ -107,14 +107,14 @@ const LANGUAGES = [
             </ng-template>
 
             <div class="dialog-form tab-body">
-              @if (pending()[language.code]?.status === 'queued') {
+              @if (pending()[language.code]?.status === 'queued' && !isStale(language.code)) {
                 <p class="translating" data-testid="translating">
                   <mat-icon>hourglass_top</mat-icon>
                   Translating…
                 </p>
               } @else if (failedError(language.code); as error) {
                 <p class="translate-error" data-testid="translate-error">{{ error }}</p>
-                <button matButton="outlined" type="button" data-testid="translate-retry" (click)="translateFrom(language.code)">
+                <button matButton="outlined" type="button" data-testid="translate-retry" [disabled]="submitting()" (click)="translateFrom(language.code)">
                   <mat-icon>refresh</mat-icon>
                   Retry
                 </button>
@@ -372,10 +372,25 @@ export class KbArticleDialog implements OnInit {
     return Object.values(this.pending()).some((entry) => entry?.status === 'queued');
   }
 
+  /** A queued entry older than 5 minutes: the worker is gone, so allow a retry. */
+  protected isStale(language: 'ms' | 'en'): boolean {
+    const entry = this.pending()[language];
+
+    return (
+      entry?.status === 'queued' &&
+      entry.queued_at !== undefined &&
+      Date.now() / 1000 - entry.queued_at > 300
+    );
+  }
+
   protected failedError(language: 'ms' | 'en'): string | null {
     const entry = this.pending()[language];
 
-    return entry?.status === 'failed' ? entry.error : null;
+    if (entry?.status === 'failed') {
+      return entry.error;
+    }
+
+    return this.isStale(language) ? 'The translation did not finish.' : null;
   }
 
   /** Every 3 s for up to 2 min while a language is queued; stops on close or destroy. */

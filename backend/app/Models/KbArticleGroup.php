@@ -51,12 +51,24 @@ class KbArticleGroup extends Model
         );
     }
 
-    /** Mark a language queued unless it already is. False means it was already queued. */
+    /** Remove the entry only while it is still queued, so a recorded failure survives. */
+    public static function clearQueued(string $translationGroup, string $language): void
+    {
+        DB::update(
+            "update kb_article_groups set pending_translations = pending_translations - ? where translation_group = ? and pending_translations -> ? ->> 'status' = 'queued'",
+            [$language, $translationGroup, $language],
+        );
+    }
+
+    /** Seconds after which a queued entry counts as stale and may be re-queued. */
+    public const QUEUED_STALE_AFTER = 300;
+
+    /** Mark a language queued unless a fresh queued entry exists. False means it is already queued. */
     public static function markQueued(string $translationGroup, string $language): bool
     {
         return DB::update(
-            "update kb_article_groups set pending_translations = jsonb_set(pending_translations, ARRAY[?]::text[], '{\"status\":\"queued\"}'::jsonb, true) where translation_group = ? and coalesce(pending_translations -> ? ->> 'status', '') <> 'queued'",
-            [$language, $translationGroup, $language],
+            "update kb_article_groups set pending_translations = jsonb_set(pending_translations, ARRAY[?]::text[], jsonb_build_object('status', 'queued', 'queued_at', extract(epoch from now())::bigint), true) where translation_group = ? and (coalesce(pending_translations -> ? ->> 'status', '') <> 'queued' or coalesce((pending_translations -> ? ->> 'queued_at')::bigint, 0) < extract(epoch from now()) - ".self::QUEUED_STALE_AFTER.')',
+            [$language, $translationGroup, $language, $language],
         ) === 1;
     }
 

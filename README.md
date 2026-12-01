@@ -62,7 +62,7 @@ php artisan db:seed --class=DevSeeder
 
 # 5. Run — three processes
 php artisan serve            # API on http://localhost:8000
-php artisan queue:work       # broadcasts + webhook deliveries
+php artisan queue:work       # broadcasts + webhook deliveries + KB translation (queue retry_after 180 s must stay above the 120 s job timeout)
 php artisan reverb:start     # websockets on ws://localhost:8080
 php artisan schedule:work    # only when MITEL_ENABLED=true (work-item state polling)
 ```

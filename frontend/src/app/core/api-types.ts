@@ -244,7 +244,7 @@ export interface KbTranslation {
   usage_count?: number;
 }
 
-export type PendingTranslation = { status: 'queued' } | { status: 'failed'; error: string };
+export type PendingTranslation = { status: 'queued'; queued_at?: number } | { status: 'failed'; error: string };
 
 export interface KbArticleGroup {
   translation_group: string;

@@ -34,6 +34,8 @@ interface KbArticleDialogInternals {
   canTranslate: (language: 'ms' | 'en') => boolean;
   translateFrom: (language: 'ms' | 'en') => Promise<void>;
   pending: () => { en?: unknown };
+  isStale: (language: 'ms' | 'en') => boolean;
+  failedError: (language: 'ms' | 'en') => string | null;
 }
 
 const group: KbArticleGroup = {
@@ -421,6 +423,21 @@ describe('KbArticleDialog', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('shows Retry for a queued entry older than five minutes', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const dialog = await makeDialog({
+        ...group,
+        pending_translations: { en: { status: 'queued', queued_at: now - 400 }, ms: { status: 'queued', queued_at: now - 10 } },
+      });
+
+      // Stale: Retry is offered (the template shows it for a non-null failedError).
+      expect(dialog.isStale('en')).toBe(true);
+      expect(dialog.failedError('en')).toBe('The translation did not finish.');
+      // Fresh: still shows Translating, no Retry.
+      expect(dialog.isStale('ms')).toBe(false);
+      expect(dialog.failedError('ms')).toBeNull();
     });
 
     it('stops polling after two minutes', async () => {

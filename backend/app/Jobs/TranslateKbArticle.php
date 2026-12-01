@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\TranslatorInterface;
 use App\Enums\KbArticleStatus;
+use App\Exceptions\KbTranslationRejected;
 use App\Exceptions\TranslationException;
 use App\Models\KbArticle;
 use App\Models\KbArticleGroup;
@@ -12,7 +13,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Throwable;
 
 /**
@@ -41,7 +43,7 @@ class TranslateKbArticle implements ShouldQueue
     {
         try {
             $this->translateAndSave($translator);
-        } catch (TranslationException|RuntimeException $exception) {
+        } catch (TranslationException|KbTranslationRejected $exception) {
             $this->recordFailure(['status' => 'failed', 'error' => $exception->getMessage()]);
 
             return;
@@ -52,7 +54,10 @@ class TranslateKbArticle implements ShouldQueue
 
     public function failed(?Throwable $exception = null): void
     {
-        $this->recordFailure(['status' => 'failed', 'error' => 'Translation timed out.']);
+        // Never record the raw message: it may hold SQL or other internals.
+        $timedOut = $exception instanceof TimeoutExceededException || $exception instanceof MaxAttemptsExceededException;
+
+        $this->recordFailure(['status' => 'failed', 'error' => $timedOut ? 'Translation timed out.' : 'Translation failed.']);
     }
 
     /** @param  array<string, string>  $entry */
@@ -66,13 +71,13 @@ class TranslateKbArticle implements ShouldQueue
         $source = KbArticle::where('translation_group', $this->translationGroup)->where('language', $this->source)->first();
 
         if ($source === null) {
-            throw new RuntimeException('The source version no longer exists.');
+            throw new KbTranslationRejected('The source version no longer exists.');
         }
 
         $existing = KbArticle::where('translation_group', $this->translationGroup)->where('language', $this->target)->first();
 
         if ($existing?->status === KbArticleStatus::Approved) {
-            throw new RuntimeException(self::APPROVED);
+            throw new KbTranslationRejected(self::APPROVED);
         }
 
         // Every translation call happens before any write.
@@ -107,7 +112,7 @@ class TranslateKbArticle implements ShouldQueue
                 ->first();
 
             if ($target?->status === KbArticleStatus::Approved) {
-                throw new RuntimeException(self::APPROVED);
+                throw new KbTranslationRejected(self::APPROVED);
             }
 
             KbArticle::updateOrCreate(
@@ -127,11 +132,11 @@ class TranslateKbArticle implements ShouldQueue
     private function assertFits(string $field, string $value, int $max): void
     {
         if (trim($value) === '') {
-            throw new RuntimeException('Translation returned empty text.');
+            throw new KbTranslationRejected('Translation returned empty text.');
         }
 
         if (mb_strlen($value) > $max) {
-            throw new RuntimeException("Translated {$field} is too long (max {$max}).");
+            throw new KbTranslationRejected("Translated {$field} is too long (max {$max}).");
         }
     }
 }

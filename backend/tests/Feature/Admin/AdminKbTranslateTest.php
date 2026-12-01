@@ -227,12 +227,76 @@ class AdminKbTranslateTest extends TestCase
     {
         $this->source();
         KbArticleGroup::where('translation_group', $this->group)->firstOrFail();
-        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued']);
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued', 'queued_at' => time()]);
 
         $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
             ->assertStatus(409)
             ->assertJsonPath('message', 'A translation to this language is already in progress.');
 
+        $this->assertSame(0, KbArticle::where('language', 'en')->count());
+    }
+
+    public function test_stale_queued_entry_can_be_requeued_but_a_fresh_one_cannot(): void
+    {
+        $this->source();
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued', 'queued_at' => time() - 100]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(409);
+
+        KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued', 'queued_at' => time() - 301]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])
+            ->assertStatus(202)
+            ->assertJsonPath('data.pending_translations', []);
+        $this->assertSame('[en] Apa itu?', KbArticle::where('language', 'en')->firstOrFail()->question);
+    }
+
+    public function test_markqueued_records_queued_at(): void
+    {
+        $this->source();
+        KbArticleGroup::firstOrCreate(['translation_group' => $this->group], ['slug' => 'x']);
+
+        $this->assertTrue(KbArticleGroup::markQueued($this->group, 'en'));
+        $entry = KbArticleGroup::where('translation_group', $this->group)->firstOrFail()->pending_translations['en'];
+
+        $this->assertSame('queued', $entry['status']);
+        $this->assertEqualsWithDelta(time(), $entry['queued_at'], 5);
+    }
+
+    public function test_dispatch_failure_clears_the_queued_key(): void
+    {
+        $this->source();
+        // A real redis queue connection pointed at a closed port: dispatch throws
+        // (connection refused) without any mocking.
+        config([
+            'database.redis.unreachable' => ['host' => '127.0.0.1', 'port' => 1, 'database' => 0, 'timeout' => 1],
+            'queue.connections.unreachable' => ['driver' => 'redis', 'connection' => 'unreachable', 'queue' => 'default', 'retry_after' => 180],
+            'queue.default' => 'unreachable',
+        ]);
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(500);
+
+        $group = KbArticleGroup::where('translation_group', $this->group)->firstOrFail();
+        $this->assertArrayNotHasKey('en', $group->pending_translations);
+
+        // Retry is not blocked.
+        config(['queue.default' => 'sync']);
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en'])->assertStatus(202);
+    }
+
+    public function test_unexpected_exception_records_generic_failure_not_its_message(): void
+    {
+        $this->source();
+        $this->app->bind(TranslationDriver::class, fn () => new class () implements TranslationDriver {
+            public function translate(string $text, string $source, string $target): string
+            {
+                throw new \RuntimeException('SQLSTATE[23505] secret internals');
+            }
+        });
+
+        $this->postJson($this->url(), ['source' => 'ms', 'target' => 'en']);
+
+        $this->assertFailed('Translation failed.');
         $this->assertSame(0, KbArticle::where('language', 'en')->count());
     }
 
@@ -263,7 +327,7 @@ class AdminKbTranslateTest extends TestCase
         $this->source();
         KbArticleGroup::setPending($this->group, 'en', ['status' => 'queued']);
 
-        (new TranslateKbArticle($this->group, 'ms', 'en'))->failed(new \RuntimeException('timeout'));
+        (new TranslateKbArticle($this->group, 'ms', 'en'))->failed(new \Illuminate\Queue\TimeoutExceededException('x'));
 
         $this->assertFailed('Translation timed out.');
     }
