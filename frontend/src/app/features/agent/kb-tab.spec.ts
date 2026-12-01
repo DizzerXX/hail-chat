@@ -316,7 +316,8 @@ describe('KbTab', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
     expect(download).toBe('guide.pdf');
-    expect(revoke).toHaveBeenCalledWith('blob:doc');
+    expect(revoke).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:doc'), { timeout: 2000 });
     vi.restoreAllMocks();
   });
 
@@ -397,6 +398,16 @@ describe('KbTab', () => {
       fixture.detectChanges();
       expect(snack).toHaveBeenCalledWith('Document sent', 'Dismiss', expect.anything());
       expect(button(fixture)!.disabled).toBe(false);
+    });
+
+    it('emits the sent message from the 201 response', async () => {
+      const { fixture, http } = await open();
+      const emitted: unknown[] = [];
+      fixture.componentInstance.sent.subscribe((m) => emitted.push(m));
+      toggle(fixture, 0);
+      button(fixture)!.click();
+      http.expectOne((r) => r.url.endsWith('/send-document')).flush({ data: { id: 5, body: 'guide.pdf' } });
+      expect(emitted).toEqual([{ id: 5, body: 'guide.pdf' }]);
     });
 
     it('shows the api error message on failure and re-enables', async () => {

@@ -273,9 +273,9 @@ Use it only on pages behind a login. The allowed-origins check only limits brows
 
 Document notes:
 
-- Document links are capability URLs: anyone with the link can download the current version of an approved article.
-- Public downloads are rate limited (30 per minute per IP). `kb.document_downloaded` fires once per IP and document per 10 minutes and never for HEAD requests; agents previewing documents from the KBase tab count as downloads.
-- Machine translation of Knowledge Base article versions runs synchronously, so a slow translation server may hit request timeouts.
+- Document links of `customer`-audience articles are capability URLs: anyone with the link can download the current version of an approved article. Documents of `agents`-only articles need a valid `X-KB-Key`.
+- Public downloads are rate limited (30 per minute per IP). `kb.document_downloaded` fires once per IP and document per 10 minutes and never for HEAD requests. Agents preview documents from the KBase tab through `GET /agent/conversations/{conversation}/kb/documents/{uuid}`, which fires no webhook.
+- Machine translation of Knowledge Base article versions is a queued job, so a queue worker must be running. The article shows "Translating…" while it runs and a Retry button on failure. A translation stuck in the queue is retried after 5 minutes.
 
 Prefer driving the API directly? It needs no authentication — the conversation UUID returned
 on start is the capability that authorizes all later calls for that conversation:
@@ -312,6 +312,7 @@ Register webhook endpoints (per inbox or global) subscribed to any of:
 | `conversation.escalated` | The bot hands a conversation to human agents |
 | `conversation.closed` | A conversation is closed |
 | `kb.missed` | The chatbot found no answer for a visitor query |
+| `kb.document_downloaded` | A visitor downloaded a Knowledge Base article document (once per IP and document per 10 minutes) |
 
 Deliveries are queued `POST` requests carrying `{event, timestamp, data}` JSON with headers
 `X-TDEChat-Event`, `X-TDEChat-Delivery` (delivery id) and `X-TDEChat-Signature`. Non-2xx
@@ -325,7 +326,7 @@ $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $webhookSecret
 abort_unless(hash_equals($expected, $request->header('X-TDEChat-Signature')), 401);
 ```
 
-Payload schemas for all four events are in the OpenAPI spec's `webhooks:` section.
+Payload schemas for all events are in the OpenAPI spec's `webhooks:` section.
 
 ### Mitel MiCC (Open Media)
 
@@ -961,6 +962,25 @@ Cache, queue and sessions **run on Redis by default** (`CACHE_STORE`, `QUEUE_CON
 `redis-server` is running and the `queue:work` worker is pointed at Redis (it follows
 `QUEUE_CONNECTION`; restart the worker after changing it). Cache lives on Redis DB 1 and queue
 on DB 0, so flushing the cache never touches queued jobs.
+
+### Upgrading to the Knowledge Base release
+
+For deployments that ran the FAQ version. In this order:
+
+1. Back up the database, run `php artisan migrate`, then re-run
+   `php artisan db:seed --class=RolePermissionSeeder`. Migrate before seeding: seeding `kb.*`
+   permissions first makes the in-place permission rename collide.
+2. Webhook receivers: event names changed. `faq.missed` is now `kb.missed` and
+   `faq.document_downloaded` is now `kb.document_downloaded`, in both the payload `event` and the
+   `X-TDEChat-Event` header. Existing subscriptions are migrated automatically.
+3. API users: public endpoints were renamed. `/public/inboxes/{slug}/faqs` is now
+   `/kb-articles` and `/public/faq-documents/{uuid}` is now `/public/kb-documents/{uuid}`. The
+   chat-start fields are now `viewed_kb_article_ids` and `kb_searches`. Cached copies of
+   `widget.js`/`kb.js` may get a 404 on the FAQ list until browsers refresh; chat still works.
+4. `kb.js` embeds: remove `data-position`. The launcher is now a right-edge drawer.
+5. Run a queue worker (`php artisan queue:work`) for article translation. If set, keep
+   `REDIS_QUEUE_RETRY_AFTER` / `DB_QUEUE_RETRY_AFTER` above 120.
+6. Behind a reverse proxy, set `TRUSTED_PROXIES` (see [Trusted proxies](#trusted-proxies)), then run `php artisan config:cache`.
 
 ### Trusted proxies
 

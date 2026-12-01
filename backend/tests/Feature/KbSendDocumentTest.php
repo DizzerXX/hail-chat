@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Models\Inbox;
 use App\Models\KbArticle;
 use App\Models\KbDocument;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Team;
 use App\Models\User;
@@ -179,6 +180,20 @@ class KbSendDocumentTest extends TestCase
         $conversation = Conversation::factory()->active()->create();
         Sanctum::actingAs($nobody);
 
+        $this->postJson($this->url($conversation, $article))->assertForbidden();
+    }
+
+    public function test_requires_messages_send(): void
+    {
+        $role = Role::create(['name' => 'viewer-only']);
+        $role->permissions()->attach(Permission::where('name', 'kb.view')->firstOrFail());
+        $viewer = User::factory()->for($role)->create();
+        $article = KbArticle::factory()->create();
+        $conversation = Conversation::factory()->active()->create();
+        Sanctum::actingAs($viewer);
+
+        $this->assertTrue($viewer->hasPermission('kb.view'));
+        $this->assertFalse($viewer->hasPermission('messages.send'));
         $this->postJson($this->url($conversation, $article))->assertForbidden();
     }
 

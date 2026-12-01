@@ -142,6 +142,21 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/v1/public/attachments/{attachmentUuid}:
+    get:
+      tags: [Public]
+      summary: Download a chat attachment
+      description: 'Streams a chat attachment. `image/*` and `application/pdf` are served inline; every other type is served as `Content-Disposition: attachment`. Always sent with `X-Content-Type-Options: nosniff`.'
+      operationId: downloadAttachment
+      parameters:
+        - { name: attachmentUuid, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/public/app-config:
     get:
       tags: [Public]
@@ -2237,7 +2252,7 @@ components:
       properties:
         id: { type: integer }
         slug: { type: string }
-        audience: { type: string, enum: [customer, agents], description: 'Agents-only articles appear only on the agent endpoints.' }
+        audience: { type: string, enum: [customer, agents], description: 'Agents-only articles appear only on the agent endpoints and on keyed public calls that send a valid X-KB-Key.' }
         language: { type: string, enum: [ms, en] }
         question: { type: string }
         answer: { type: string }
@@ -2249,7 +2264,7 @@ components:
             name: { type: string }
         document:
           type: [object, 'null']
-          description: 'Current document version of the article group, downloadable at `/api/v1/public/kb-documents/{uuid}`. Null when none.'
+          description: 'Current document version of the article group, downloadable at `/api/v1/public/kb-documents/{uuid}`. For agents-only articles that URL needs a valid X-KB-Key; agents use the agent preview route `GET /api/v1/agent/conversations/{conversation}/kb/documents/{uuid}`. Null when none.'
           properties:
             uuid: { type: string, format: uuid }
             name: { type: string }

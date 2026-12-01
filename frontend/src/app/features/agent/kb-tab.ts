@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Conversation, PublicKbArticle } from '../../core/api-types';
+import { Conversation, Message, PublicKbArticle } from '../../core/api-types';
 import { AgentApiService } from './agent-api.service';
 
 /**
@@ -253,6 +253,8 @@ export class KbTab {
   /** True while the KBase tab is showing; the article list loads on first activation. */
   readonly active = input(false);
   readonly insert = output<string>();
+  /** The message created by Send document, so the thread shows it even if realtime is down. */
+  readonly sent = output<Message>();
 
   protected readonly term = signal('');
   protected readonly categoryId = signal<number | null>(null);
@@ -306,7 +308,8 @@ export class KbTab {
         link.href = url;
         link.download = doc.name;
         link.click();
-        URL.revokeObjectURL(url);
+        // Revoke later: some browsers read the blob after click() returns.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
       error: async (failure: HttpErrorResponse) => {
         this.snackBar.open(await this.errorMessage(failure), 'Dismiss', { duration: 4000 });
@@ -372,10 +375,11 @@ export class KbTab {
       return;
     }
     this.setSending(article.id, true);
-    // The sent message reaches the thread through the realtime channel.
+    // The 201 goes to the thread through the parent's de-duplicated append; the broadcast may arrive too.
     this.api.kbSendDocument(this.conversation().uuid, article.id).subscribe({
-      next: () => {
+      next: (message) => {
         this.setSending(article.id, false);
+        this.sent.emit(message);
         this.snackBar.open('Document sent', 'Dismiss', { duration: 3000 });
       },
       error: (failure: HttpErrorResponse) => {

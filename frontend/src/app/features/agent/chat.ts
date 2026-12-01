@@ -453,6 +453,7 @@ import { RerouteDialog, RerouteTarget } from './reroute-dialog';
                     [canInsert]="canSend()"
                     [active]="tabIndex() === 1"
                     (insert)="insertAnswer($event)"
+                    (sent)="appendSentMessage($event)"
                   />
                 </div>
               </mat-tab>
@@ -1790,12 +1791,17 @@ export class Chat implements OnInit, OnDestroy {
     }
   }
 
+  /** Append a message from an HTTP response unless the realtime broadcast already delivered it. */
+  protected appendSentMessage(message: Message): void {
+    if (this.messages().every((existing) => existing.id !== message.id)) {
+      this.messages.update((messages) => [...messages, message]);
+    }
+  }
+
   private async uploadOne(file: File): Promise<void> {
     try {
       const response = await firstValueFrom(this.api.uploadAttachment(this.uuid, file));
-      if (this.messages().every((message) => message.id !== response.data.id)) {
-        this.messages.update((messages) => [...messages, response.data]);
-      }
+      this.appendSentMessage(response.data);
     } catch (error) {
       const body = (error as { error?: { message?: string; errors?: Record<string, string[]> } })
         .error;

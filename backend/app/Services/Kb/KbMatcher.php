@@ -56,7 +56,7 @@ class KbMatcher
      *
      * @return Collection<int, KbArticle>
      */
-    public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3, bool $includeAgentsOnly = true): Collection
+    public function suggest(string $query, string $language, ?Inbox $inbox, int $limit = 3, bool $includeAgentsOnly = false): Collection
     {
         return $this->rankedWithFallback($query, $language, $inbox, $includeAgentsOnly)
             ->take($limit)

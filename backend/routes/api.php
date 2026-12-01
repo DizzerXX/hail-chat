@@ -112,7 +112,7 @@ Route::prefix('v1')->group(function () {
             ->withoutScopedBindings()
             ->middleware('permission:kb.view');
         Route::post('/conversations/{conversation}/kb/articles/{article}/send-document', [AgentConversationController::class, 'kbSendDocument'])
-            ->middleware('permission:kb.view');
+            ->middleware(['permission:kb.view', 'permission:messages.send']);
         Route::put('/status', [AgentStatusController::class, 'update']);
     });
 

@@ -171,6 +171,18 @@ describe('Chat KBase insert follows the composer', () => {
     return kb.canInsert();
   }
 
+  it('appends a sent KB document once even if the broadcast also delivered it', async () => {
+    await insertEnabled({ agent: { id: 3 } }, { assigned_agent: { id: 3, display_name: 'Me' } });
+    const chat = TestBed.createComponent(Chat).componentInstance as unknown as {
+      messages: { (): { id: number }[]; set(v: { id: number }[]): void };
+      appendSentMessage(m: { id: number }): void;
+    };
+    chat.messages.set([]);
+    chat.appendSentMessage({ id: 9 });
+    chat.appendSentMessage({ id: 9 });
+    expect(chat.messages().map((m) => m.id)).toEqual([9]);
+  });
+
   it('is enabled when the agent can reply to their own active chat', async () => {
     expect(await insertEnabled({ agent: { id: 3 } }, { assigned_agent: { id: 3, display_name: 'Me' } })).toBe(true);
   });
