@@ -134,6 +134,18 @@ describe('KbArticles', () => {
     expect(req.request.params.get('audience')).toBe('agents');
     req.flush({ data: [group('g-2', 'agents')] });
     await reloading;
+    fixture.detectChanges();
+
+    const reset = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-testid="reset-filters"]')!;
+    expect(reset.disabled).toBe(false);
+    reset.click();
+    const cleared = http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/kb/articles'));
+    expect(cleared.request.params.has('audience')).toBe(false);
+    expect(component.audience).toBeNull();
+    cleared.flush({ data: [group('g-1', 'customer'), group('g-2', 'agents')] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(reset.disabled).toBe(true);
   });
 
   it('shows a Translating chip only on rows with a queued translation', async () => {

@@ -86,6 +86,10 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
             <mat-option value="agents">Agents only</mat-option>
           </mat-select>
         </mat-form-field>
+        <button matButton class="reset" data-testid="reset-filters" [disabled]="!hasFilters()" (click)="resetFilters()">
+          <mat-icon>filter_alt_off</mat-icon>
+          Reset filters
+        </button>
       </div>
 
       <table mat-table [dataSource]="groups()">
@@ -156,11 +160,17 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
     </div>
   `,
   styles: `
+    /* Inputs share the row so Reset filters stays on it; they wrap only on narrow screens. */
     .search {
-      width: 260px;
+      flex: 2 1 220px;
+      min-width: 0;
     }
     .filter {
-      width: 200px;
+      flex: 1 1 150px;
+      min-width: 0;
+    }
+    .reset {
+      flex: none;
     }
     .agents-chip {
       margin-left: 8px;
@@ -187,6 +197,25 @@ export class KbArticles implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.loadCategories(), this.loadInboxes(), this.reload()]);
+  }
+
+  protected hasFilters(): boolean {
+    return (
+      this.search !== '' ||
+      this.status !== null ||
+      this.categoryId !== null ||
+      this.inboxId !== null ||
+      this.audience !== null
+    );
+  }
+
+  protected resetFilters(): void {
+    this.search = '';
+    this.status = null;
+    this.categoryId = null;
+    this.inboxId = null;
+    this.audience = null;
+    void this.reload();
   }
 
   protected isTranslating(group: KbArticleGroup): boolean {
