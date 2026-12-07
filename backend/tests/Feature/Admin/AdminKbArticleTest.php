@@ -147,29 +147,28 @@ class AdminKbArticleTest extends TestCase
         $response = $this->postJson('/api/v1/admin/kb/articles', [
             'audience' => 'customer',
             'category_id' => $category->id,
-            'slug' => 'custom-slug',
             'inbox_id' => $inbox->id,
             'reviewer_notes' => 'Check with billing.',
             'translations' => [
                 'ms' => ['question' => 'Soalan?', 'answer' => 'Jawapan.', 'status' => 'in_review'],
             ],
         ])->assertCreated()
-            ->assertJsonPath('data.slug', 'custom-slug')
+            ->assertJsonPath('data.slug', 'soalan')
             ->assertJsonPath('data.category.id', $category->id)
             ->assertJsonPath('data.inbox_id', $inbox->id)
             ->assertJsonPath('data.reviewer_notes', 'Check with billing.')
             ->assertJsonPath('data.translations.ms.status', 'in_review');
 
-        $this->assertSame(1, KbArticleGroup::where('slug', 'custom-slug')->count());
+        $this->assertSame(1, KbArticleGroup::where('slug', 'soalan')->count());
         $this->assertSame(1, KbArticleGroup::count());
         $this->assertNotNull($response->json('data.translation_group'));
     }
 
     public function test_update_sets_category_notes_and_per_language_status(): void
     {
-        $ms = KbArticle::factory()->create();
+        $ms = KbArticle::factory()->create(['status' => KbArticleStatus::InReview]);
         $group = $ms->translation_group;
-        KbArticle::factory()->english()->inGroup($group)->create();
+        KbArticle::factory()->english()->inGroup($group)->create(['status' => KbArticleStatus::InReview]);
         $category = KbCategory::factory()->create();
 
         $this->putJson("/api/v1/admin/kb/articles/{$group}", [
@@ -341,42 +340,93 @@ class AdminKbArticleTest extends TestCase
         $this->assertTrue(Carbon::parse($data[0]['updated_at'])->isAfter(now()->subMinute()));
     }
 
-    public function test_slug_must_be_unique(): void
+    public function test_slug_is_generated_and_a_sent_slug_is_ignored(): void
     {
-        $existing = KbArticle::factory()->create();
+        $existing = KbArticle::factory()->create(['question' => 'How do I pay?']);
         $slug = KbArticleGroup::where('translation_group', $existing->translation_group)->value('slug');
 
-        $this->postJson('/api/v1/admin/kb/articles', [
+        $created = $this->postJson('/api/v1/admin/kb/articles', [
             'audience' => 'customer',
-            'slug' => $slug,
-            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
-        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+            'slug' => 'custom-slug',
+            'translations' => ['en' => ['question' => 'How do I pay?', 'answer' => 'A.']],
+        ])->assertCreated()->assertJsonPath('data.slug', $slug.'-2');
 
-        // Own slug is fine on update.
         $this->putJson("/api/v1/admin/kb/articles/{$existing->translation_group}", [
-            'slug' => $slug,
-            'translations' => ['ms' => ['question' => 'Q?', 'answer' => 'A.']],
-        ])->assertOk();
+            'slug' => 'another-slug',
+            'translations' => ['ms' => ['question' => 'Soalan baru?', 'answer' => 'A.']],
+        ])->assertOk()->assertJsonPath('data.slug', $slug);
 
-        $other = KbArticle::factory()->create();
-        $this->putJson("/api/v1/admin/kb/articles/{$other->translation_group}", [
-            'slug' => $slug,
-            'translations' => ['ms' => ['question' => 'Q?', 'answer' => 'A.']],
-        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+        $this->assertDatabaseMissing('kb_article_groups', ['slug' => 'custom-slug']);
+        $this->assertDatabaseMissing('kb_article_groups', ['slug' => 'another-slug']);
+        $this->assertNotNull($created->json('data.translation_group'));
     }
 
-    public function test_slug_must_be_url_safe(): void
+    public function test_new_version_must_start_as_draft_or_in_review(): void
     {
-        $this->postJson('/api/v1/admin/kb/articles', [
-            'audience' => 'customer',
-            'slug' => 'not a slug!',
-            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
-        ])->assertUnprocessable()->assertJsonValidationErrors('slug');
+        foreach (['draft', 'in_review'] as $status) {
+            $this->postJson('/api/v1/admin/kb/articles', [
+                'audience' => 'customer',
+                'translations' => ['en' => ['question' => "Q $status?", 'answer' => 'A.', 'status' => $status]],
+            ])->assertCreated()->assertJsonPath('data.translations.en.status', $status);
+        }
+
+        foreach (['needs_update', 'approved'] as $status) {
+            $this->postJson('/api/v1/admin/kb/articles', [
+                'audience' => 'customer',
+                'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.', 'status' => $status]],
+            ])->assertUnprocessable()->assertJsonValidationErrors('translations.en.status');
+        }
+
+        // A language added to an existing article is new too.
+        $ms = KbArticle::factory()->create(['status' => KbArticleStatus::Approved]);
+        $this->putJson("/api/v1/admin/kb/articles/{$ms->translation_group}", [
+            'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.', 'status' => 'approved']],
+        ])->assertUnprocessable()->assertJsonValidationErrors('translations.en.status');
+    }
+
+    /**
+     * @return array<string, array{string, string, bool}>
+     */
+    public static function statusMoves(): array
+    {
+        return [
+            'draft to in review' => ['draft', 'in_review', true],
+            'draft to needs update' => ['draft', 'needs_update', false],
+            'draft to approved' => ['draft', 'approved', false],
+            'in review to needs update' => ['in_review', 'needs_update', true],
+            'in review to approved' => ['in_review', 'approved', true],
+            'in review to draft' => ['in_review', 'draft', false],
+            'needs update to in review' => ['needs_update', 'in_review', true],
+            'needs update to approved' => ['needs_update', 'approved', true],
+            'needs update to draft' => ['needs_update', 'draft', false],
+            'approved to needs update' => ['approved', 'needs_update', true],
+            'approved to in review' => ['approved', 'in_review', false],
+            'approved to draft' => ['approved', 'draft', false],
+            'approved stays approved' => ['approved', 'approved', true],
+            'in review stays in review' => ['in_review', 'in_review', true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('statusMoves')]
+    public function test_status_follows_the_review_flow(string $from, string $to, bool $allowed): void
+    {
+        $ms = KbArticle::factory()->create(['status' => KbArticleStatus::from($from)]);
+
+        $response = $this->putJson("/api/v1/admin/kb/articles/{$ms->translation_group}", [
+            'translations' => ['ms' => ['question' => 'Soalan?', 'answer' => 'Jawapan.', 'status' => $to]],
+        ]);
+
+        if ($allowed) {
+            $response->assertOk()->assertJsonPath('data.translations.ms.status', $to);
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors('translations.ms.status');
+            $this->assertSame($from, $ms->fresh()->status->value);
+        }
     }
 
     public function test_destroy_deletes_the_group_row_and_frees_the_slug(): void
     {
-        $ms = KbArticle::factory()->create();
+        $ms = KbArticle::factory()->create(['question' => 'Q?']);
         $group = $ms->translation_group;
         $slug = KbArticleGroup::where('translation_group', $group)->value('slug');
 
@@ -387,7 +437,6 @@ class AdminKbArticleTest extends TestCase
 
         $this->postJson('/api/v1/admin/kb/articles', [
             'audience' => 'customer',
-            'slug' => $slug,
             'translations' => ['en' => ['question' => 'Q?', 'answer' => 'A.']],
         ])->assertCreated()->assertJsonPath('data.slug', $slug);
     }

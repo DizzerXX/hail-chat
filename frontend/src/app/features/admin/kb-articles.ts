@@ -38,6 +38,15 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
       <div class="page-header">
         <h1>Knowledge Base</h1>
         <span class="spacer"></span>
+        <button matButton (click)="manageCategories()">Manage categories</button>
+        <button matButton data-testid="access-keys" (click)="manageAccessKeys()">Access keys</button>
+        <button matButton="filled" (click)="edit()">
+          <mat-icon>add</mat-icon>
+          New article
+        </button>
+      </div>
+
+      <div class="page-filters">
         <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
           <mat-label>Search question/answer</mat-label>
           <input matInput [(ngModel)]="search" (keydown.enter)="reload()" />
@@ -77,12 +86,6 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
             <mat-option value="agents">Agents only</mat-option>
           </mat-select>
         </mat-form-field>
-        <button matButton (click)="manageCategories()">Manage categories</button>
-        <button matButton data-testid="access-keys" (click)="manageAccessKeys()">Access keys</button>
-        <button matButton="filled" (click)="edit()">
-          <mat-icon>add</mat-icon>
-          New article
-        </button>
       </div>
 
       <table mat-table [dataSource]="groups()">
@@ -157,7 +160,7 @@ import { KB_STATUSES, kbStatusLabel } from './kb-status';
       width: 260px;
     }
     .filter {
-      width: 160px;
+      width: 200px;
     }
     .agents-chip {
       margin-left: 8px;

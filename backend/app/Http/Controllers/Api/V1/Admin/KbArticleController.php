@@ -96,7 +96,7 @@ class KbArticleController extends Controller
             // instead of generating its own slug.
             KbArticleGroup::create([
                 'translation_group' => $group,
-                'slug' => $request->validated('slug') ?: KbArticleGroup::uniqueSlug($this->slugSource($translations)),
+                'slug' => KbArticleGroup::uniqueSlug($this->slugSource($translations)),
                 'category_id' => $request->validated('category_id'),
                 'inbox_id' => $request->validated('inbox_id'),
                 'audience' => $request->validated('audience'),
@@ -206,7 +206,7 @@ class KbArticleController extends Controller
 
     /**
      * Only fields present in the request change; an explicit null clears
-     * category, inbox and notes. The slug is never blanked.
+     * category, inbox and notes. The slug is generated once and never changes.
      */
     private function updateGroupFields(KbArticleGroupRequest $request, string $translationGroup): void
     {
@@ -219,10 +219,6 @@ class KbArticleController extends Controller
 
         $validated = $request->validated();
         $fields = array_intersect_key($validated, array_flip(['category_id', 'inbox_id', 'audience', 'reviewer_notes']));
-
-        if (filled($validated['slug'] ?? null)) {
-            $fields['slug'] = $validated['slug'];
-        }
 
         $group->update($fields);
     }

@@ -2293,7 +2293,7 @@ components:
         status:
           type: string
           enum: [draft, in_review, needs_update, approved]
-          description: 'Defaults to draft for a new language row; an existing row keeps its status when omitted.'
+          description: 'Defaults to draft for a new language row; an existing row keeps its status when omitted. Follows the review flow, else 422 on translations.{lang}.status: a new row starts as draft or in_review; draft -> in_review; in_review -> needs_update or approved; needs_update -> in_review or approved; approved -> needs_update. Keeping the current status is always allowed.'
 
     KbAccessKey:
       type: object
@@ -2315,12 +2315,9 @@ components:
 
     KbArticleGroupInput:
       type: object
+      description: 'The slug is generated from the en (else ms) question on create and never changes; a slug sent here is ignored.'
       properties:
         category_id: { type: [integer, 'null'] }
-        slug:
-          type: [string, 'null']
-          maxLength: 120
-          description: 'Letters, numbers, dashes and underscores; unique. Generated from the en (else ms) question when omitted on create; unchanged when omitted on update.'
         inbox_id: { type: [integer, 'null'], description: 'Scope to one inbox; null means every inbox.' }
         audience: { type: string, enum: [customer, agents], description: 'customer = shown to customers and agents; agents = agents only. Required on create; on update, omit to leave it unchanged.' }
         reviewer_notes: { type: [string, 'null'], maxLength: 5000 }

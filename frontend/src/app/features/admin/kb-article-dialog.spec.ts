@@ -17,8 +17,8 @@ interface KbArticleDialogInternals {
     { enabled: boolean; question: string; answer: string; keywords: string[]; status: string }
   >;
   categoryId: number | null;
-  slug: string;
   inboxId: number | null;
+  statusOptions: (language: 'ms' | 'en') => { value: string; label: string }[];
   audience: 'customer' | 'agents';
   reviewerNotes: string;
   save: () => Promise<void>;
@@ -116,6 +116,28 @@ describe('KbArticleDialog', () => {
     expect(dialog.forms.ms.keywords).toEqual([]);
   });
 
+  it('offers statuses that follow the review flow from the saved status', async () => {
+    const options = (dialog: KbArticleDialogInternals, language: 'ms' | 'en') =>
+      dialog.statusOptions(language).map((option) => option.value);
+
+    const created = await makeDialog(null);
+    expect(options(created, 'ms')).toEqual(['draft', 'in_review']);
+
+    const approved = await makeDialog(group);
+    expect(options(approved, 'ms')).toEqual(['needs_update', 'approved']);
+    expect(options(approved, 'en')).toEqual(['draft', 'in_review']);
+
+    const inReview = await makeDialog({ ...group, translations: { ...group.translations, ms: { ...group.translations.ms!, status: 'in_review' } } });
+    expect(options(inReview, 'ms')).toEqual(['in_review', 'needs_update', 'approved']);
+
+    const needsUpdate = await makeDialog({ ...group, translations: { ...group.translations, ms: { ...group.translations.ms!, status: 'needs_update' } } });
+    expect(options(needsUpdate, 'ms')).toEqual(['in_review', 'needs_update', 'approved']);
+
+    // Picking a status in the form does not re-filter the list.
+    inReview.forms.ms.status = 'needs_update';
+    expect(options(inReview, 'ms')).toEqual(['in_review', 'needs_update', 'approved']);
+  });
+
   it('submits status per language and group fields', async () => {
     const dialog = await makeDialog(group);
     const http = TestBed.inject(HttpTestingController);
@@ -125,7 +147,6 @@ describe('KbArticleDialog', () => {
     dialog.forms.en.answer = 'Answer.';
     dialog.forms.en.status = 'in_review';
     dialog.categoryId = 4;
-    dialog.slug = 'reset-pw';
     dialog.inboxId = 2;
     dialog.reviewerNotes = 'check wording';
 
@@ -134,7 +155,7 @@ describe('KbArticleDialog', () => {
     expect(req.request.body.translations.en.status).toBe('in_review');
     expect(req.request.body.translations.ms.status).toBe('approved');
     expect(req.request.body.category_id).toBe(4);
-    expect(req.request.body.slug).toBe('reset-pw');
+    expect(req.request.body.slug).toBeUndefined();
     expect(req.request.body.inbox_id).toBe(2);
     expect(req.request.body.reviewer_notes).toBe('check wording');
     expect(JSON.stringify(req.request.body)).not.toContain('is_active');

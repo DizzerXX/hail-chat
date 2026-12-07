@@ -18,7 +18,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { KbCategory, KbDocument, KbArticleGroup, KbInbox, KbArticleStatus, KbAudience, PendingTranslation } from '../../core/api-types';
 import { AdminApiService, KbArticleGroupPayload } from './admin-api.service';
 import { KbPreview } from './kb-preview';
-import { KB_STATUSES } from './kb-status';
+import { kbAllowedStatuses } from './kb-status';
 
 interface TranslationForm {
   enabled: boolean;
@@ -82,12 +82,6 @@ const LANGUAGES = [
             <mat-option value="customer">Customers and agents</mat-option>
             <mat-option value="agents">Agents only</mat-option>
           </mat-select>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Slug</mat-label>
-          <input matInput [(ngModel)]="slug" maxlength="120" />
-          <mat-hint>Leave blank to generate from the question</mat-hint>
         </mat-form-field>
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -168,7 +162,7 @@ const LANGUAGES = [
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Status</mat-label>
                   <mat-select [(ngModel)]="forms[language.code].status">
-                    @for (status of statuses; track status.value) {
+                    @for (status of statusOptions(language.code); track status.value) {
                       <mat-option [value]="status.value">{{ status.label }}</mat-option>
                     }
                   </mat-select>
@@ -311,7 +305,6 @@ export class KbArticleDialog implements OnInit {
   protected readonly group = inject<KbArticleGroup | null>(MAT_DIALOG_DATA);
 
   protected readonly languages = LANGUAGES;
-  protected readonly statuses = KB_STATUSES;
   protected readonly categories = signal<KbCategory[]>([]);
   protected readonly inboxes = signal<KbInbox[]>([]);
   protected readonly inboxesUnavailable = signal(false);
@@ -336,7 +329,6 @@ export class KbArticleDialog implements OnInit {
   });
 
   protected categoryId: number | null = this.group?.category?.id ?? null;
-  protected slug = this.group?.slug ?? '';
   protected inboxId: number | null = this.group?.inbox_id ?? null;
   protected audience: KbAudience = this.group?.audience ?? 'customer';
   protected reviewerNotes = this.group?.reviewer_notes ?? '';
@@ -459,6 +451,11 @@ export class KbArticleDialog implements OnInit {
       saved[other] !== null &&
       saved[language]?.status !== 'approved'
     );
+  }
+
+  /** The review flow: options follow the saved status, not the one picked in the form. */
+  protected statusOptions(language: 'ms' | 'en') {
+    return kbAllowedStatuses(this.saved()?.[language]?.status ?? null);
   }
 
   private hasUnsavedEdits(language: 'ms' | 'en'): boolean {
@@ -632,11 +629,6 @@ export class KbArticleDialog implements OnInit {
       reviewer_notes: this.reviewerNotes.trim() || null,
       translations: {},
     };
-
-    // A blank slug is omitted so the server generates (or keeps) one.
-    if (this.slug.trim() !== '') {
-      payload.slug = this.slug.trim();
-    }
 
     for (const language of LANGUAGES) {
       const form = this.forms[language.code];

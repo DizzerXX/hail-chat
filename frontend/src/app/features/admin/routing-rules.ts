@@ -30,6 +30,13 @@ import { RoutingRuleDialog } from './routing-rule-dialog';
       <div class="page-header">
         <h1>Routing rules</h1>
         <span class="spacer"></span>
+        <button matButton="filled" [disabled]="inboxId === null" (click)="edit()">
+          <mat-icon>add</mat-icon>
+          New rule
+        </button>
+      </div>
+
+      <div class="page-filters">
         <mat-form-field appearance="outline" class="inbox-select" subscriptSizing="dynamic">
           <mat-label>Inbox</mat-label>
           <mat-select [(ngModel)]="inboxId" (selectionChange)="reload()">
@@ -38,10 +45,6 @@ import { RoutingRuleDialog } from './routing-rule-dialog';
             }
           </mat-select>
         </mat-form-field>
-        <button matButton="filled" [disabled]="inboxId === null" (click)="edit()">
-          <mat-icon>add</mat-icon>
-          New rule
-        </button>
       </div>
 
       <p class="muted">

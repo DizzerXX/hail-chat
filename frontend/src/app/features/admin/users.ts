@@ -41,14 +41,17 @@ import { UserViewDialog } from './user-view-dialog';
           }
         }
         <span class="spacer"></span>
-        <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
-          <mat-label>Search</mat-label>
-          <input matInput [(ngModel)]="search" (keydown.enter)="searchUsers()" />
-        </mat-form-field>
         <button matButton="filled" (click)="edit()">
           <mat-icon>person_add</mat-icon>
           New user
         </button>
+      </div>
+
+      <div class="page-filters">
+        <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+          <mat-label>Search</mat-label>
+          <input matInput [(ngModel)]="search" (keydown.enter)="searchUsers()" />
+        </mat-form-field>
       </div>
 
       @if (licenseProblem(); as problem) {

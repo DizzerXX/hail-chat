@@ -111,6 +111,15 @@ body {
     }
 }
 
+/* Search and filter inputs sit between the page header and the content. */
+.page-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
 /* Material tables sit inside a white, rounded panel to match the workspace theme. */
 table.mat-mdc-table {
     width: 100%;

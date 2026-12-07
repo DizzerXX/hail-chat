@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\KbArticleStatus;
 use App\Enums\KbAudience;
+use App\Models\KbArticle;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -22,10 +23,6 @@ class KbArticleGroupRequest extends FormRequest
     {
         $rules = [
             'category_id' => ['nullable', 'integer', Rule::exists('kb_categories', 'id')],
-            'slug' => [
-                'nullable', 'string', 'alpha_dash', 'max:120',
-                Rule::unique('kb_article_groups', 'slug')->ignore($this->route('translationGroup'), 'translation_group'),
-            ],
             'inbox_id' => ['nullable', 'integer', Rule::exists('inboxes', 'id')],
             'audience' => [$this->route('translationGroup') === null ? 'required' : 'sometimes', Rule::enum(KbAudience::class)],
             'reviewer_notes' => ['nullable', 'string', 'max:5000'],
@@ -48,6 +45,9 @@ class KbArticleGroupRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
+                $this->validateStatusFlow($validator);
+            },
+            function (Validator $validator) {
                 // Updates may carry only deletions (language => null); the
                 // controller guards against removing the last version.
                 if ($this->route('translationGroup') !== null) {
@@ -63,5 +63,47 @@ class KbArticleGroupRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * Each language version moves through the review flow: a new version
+     * starts as Draft or In review, and later saves may only make the moves
+     * KbArticleStatus::allowedFrom() lists for its current status.
+     */
+    private function validateStatusFlow(Validator $validator): void
+    {
+        $group = $this->route('translationGroup');
+        $current = $group === null
+            ? collect()
+            : KbArticle::where('translation_group', $group)->pluck('status', 'language');
+
+        foreach (config('tdechat.languages') as $language) {
+            $status = KbArticleStatus::tryFrom((string) $this->input("translations.$language.status"));
+
+            if ($status === null) {
+                continue;
+            }
+
+            $from = $current->get($language);
+
+            if (! in_array($status, KbArticleStatus::allowedFrom($from), true)) {
+                $validator->errors()->add(
+                    "translations.$language.status",
+                    $from === null
+                        ? 'A new version must start as Draft or In review.'
+                        : 'This version cannot move from '.$this->statusLabel($from).' to '.$this->statusLabel($status).'.',
+                );
+            }
+        }
+    }
+
+    private function statusLabel(KbArticleStatus $status): string
+    {
+        return match ($status) {
+            KbArticleStatus::Draft => 'Draft',
+            KbArticleStatus::InReview => 'In review',
+            KbArticleStatus::NeedsUpdate => 'Needs update',
+            KbArticleStatus::Approved => 'Approved',
+        };
     }
 }

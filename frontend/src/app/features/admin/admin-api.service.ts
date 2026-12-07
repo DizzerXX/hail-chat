@@ -43,7 +43,6 @@ const api = `${environment.apiUrl}/api/v1/admin`;
 
 export interface KbArticleGroupPayload {
   category_id?: number | null;
-  slug?: string | null;
   inbox_id?: number | null;
   audience?: KbAudience;
   reviewer_notes?: string | null;
